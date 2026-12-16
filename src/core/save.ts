@@ -1,7 +1,7 @@
 // Save versionado: cada mudança de formato ganha uma migração, assim nenhum jardim se perde.
 
 export const CHAVE = 'jardim-suspenso.v1';
-export const VERSAO_ATUAL = 5;
+export const VERSAO_ATUAL = 6;
 
 export interface PlantaSalva { e: string; x: number; z: number; g: number; a: number; s: number; f: boolean; [k: string]: unknown }
 export interface DecorSalva { t: string; x: number; z: number; r: number; [k: string]: unknown }
@@ -29,6 +29,8 @@ export const MIGRACOES: Record<number, Migracao> = {
   2: d => ({ ...d, sementes: d.sementes ?? [], fenos: d.fenos ?? {} }),
   // v4 (Fase 4): pétalas, cesta de itens, receitas feitas e nível das ferramentas.
   // v5 (Fase 5): arquipélago. A ilha de sempre vira a Ilha do Jardim; as outras ficam em ilhas.
+  // v6 (Fase 6): personagem e álbum de peixes.
+  5: d => ({ ...d, avatar: d.avatar ?? { ativo: false, criatura: 'kodama', cor: 0, acess: 'nenhum', joy: false }, peixes: d.peixes ?? {} }),
   4: d => ({ ...d, ilhaAtual: d.ilhaAtual ?? 'jardim', ilhas: d.ilhas ?? {}, pontes: d.pontes ?? [] }),
   3: d => ({ ...d, petalas: d.petalas ?? 0, cesta: d.cesta ?? {}, receitas: d.receitas ?? {}, ferr: d.ferr ?? { regador: 1, tesoura: 1, cesto: 1 } }),
 };

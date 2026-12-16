@@ -135,7 +135,7 @@ src/
 | 3 ✅ | Genética e polinização, álbum com fatos reais, 30+ plantas |
 | 4 ✅ | Economia: pétalas, colheita, crafting, receitas, ferramentas |
 | 5 ✅ | Arquipélago: 4 primeiros biomas, pontes, restauração de ilhas |
-| 6 | Personagem/criaturas míticas, pesca, contemplar |
+| 6 ✅ | Personagem/criaturas míticas, pesca, contemplar |
 | 7 | Fauna ampliada, ecossistema, bichos fiéis, lendários |
 | 8 | Construção, terreno, temas de decoração |
 | 9 | Trilha e SFX gravados, som 3D, plantas musicais |
@@ -203,3 +203,12 @@ src/
 - Limite atual: enquanto você está numa ilha, as outras ficam paradas no tempo (não crescem).
 - **Save v5** com migração (o jardim de sempre vira a Ilha do Jardim).
 
+
+### Fase 6: personagem, pesca e contemplar
+![Kodama, Curupira, Mariposa-lua e Iara](fase6-criaturas.jpg)
+
+- **Espírito opcional** (`src/jogador/personagem.ts`): ligado no Caderno → Espírito. Anda tocando no chão, com W A S D/setas no computador ou joystick no celular. A câmera segue. Ações de plantar, regar e colher fazem ele andar até lá antes.
+- **4 criaturas**: Kodama (livre, acha sementes passeando), Curupira (libera ao restaurar o Cerrado; afasta seca e geada a 3 m), Mariposa-lua (Cogumelos; à noite triplica mutações nas sementes) e Iara (Lagos; peixes raros 2× e mordida mais rápida). 6 cores e 3 acessórios.
+- **Pesca**: tocar no lago leva o espírito até a margem. A boia afunda e há 1,4 s para tocar. 10 peixes por ilha, hora e raridade (o pirarucu é lendário); todos voltam ao lago, dão pétalas e entram no álbum de Visitantes.
+- **Contemplar**: sentar (botão ou tocar num banco) esconde a interface e a câmera gira devagar. Tocar levanta.
+- **Save v6** com migração.

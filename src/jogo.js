@@ -6,8 +6,9 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from './render/BloomV1.js';
 import { carrega, grava, exportaTexto, importaTexto } from './core/save';
 import { ITENS, RECEITAS, FERRAMENTAS, colhe, fazer, vende, soma, podeFazer, nomeReceita, valorFerramenta, proximoNivel, COLHEITA } from './economia/economia';
+import { CRIATURAS, CORES_AVATAR, ACESSORIOS, liberadas as criaturasLiberadas, PEIXES, PETALAS_PEIXE, sorteiaPeixe, esperaMordida, JANELA_FISGADA } from './jogador/personagem';
 import { BIOMAS, faltaPonte, avancaRestauro, relativa } from './mundo/arquipelago';
-import { genomaSelvagem, fenotipo, cruza, chaveFenotipo, descreve } from './plantas/genetica';
+import { MUTACAO, genomaSelvagem, fenotipo, cruza, chaveFenotipo, descreve } from './plantas/genetica';
 import { estacaoDe, fatorEstacao, sorteiaClima, evaporacao, passoSaude, cresceAusente, NOME_ESTACAO } from './mundo/estacoes';
 import { shaderPintura } from './render/pintura';
 import { AutoAjuste, perfil, nivelInicial, leEscolha, gravaEscolha } from './core/qualidade';
@@ -229,7 +230,7 @@ const CRI = Object.fromEntries(CRISTAIS.map(c => [c.id, c]));
 function novoJardim() {
   const agora = Date.now();
   return {
-    v: 5, ilhaAtual: 'jardim', ilhas: {}, pontes: [], hem: 'sul', adubo: 0, sementes: [], fenos: {}, petalas: 0, cesta: {}, receitas: {}, ferr: { regador: 1, tesoura: 1, cesto: 1 }, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
+    v: 6, avatar: { ativo: false, criatura: 'kodama', cor: 0, acess: 'nenhum', joy: false }, peixes: {}, ilhaAtual: 'jardim', ilhas: {}, pontes: [], hem: 'sul', adubo: 0, sementes: [], fenos: {}, petalas: 0, cesta: {}, receitas: {}, ferr: { regador: 1, tesoura: 1, cesto: 1 }, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
     cristais: {}, visitantes: { koi: true }, dicas: {}, som: true, musica: true, proxGeodo: 200,
     plantas: [
       { e: 'cerejeira', x: -2.5, z: -2.3, g: 1, a: 1, s: 1234567, f: true },
@@ -1816,7 +1817,8 @@ class Planta {
     if (chuva > 0.35) d.a = Math.min(1, d.a + dt * 0.12 * chuva);
     if (this.e.agua) d.a = 1;
     const h0 = d.h ?? 1;
-    d.h = passoSaude({ a: d.a, h: h0 }, dt, { clima: this.e.resisteSeca && clima === 'seca' ? 'sol' : clima, sensivel: !!this.e.sensivel, protegida: protegida(this) });
+    const guardada = curupiraPerto(this);
+    d.h = passoSaude({ a: d.a, h: h0 }, dt, { clima: guardada || (this.e.resisteSeca && clima === 'seca') ? 'sol' : clima, sensivel: !!this.e.sensivel, protegida: protegida(this) });
     if (d.h <= 0) { secou(this); return; }
     let sx = this.T, sy = this.T;
     if (this.pulo > 0) {
@@ -1890,7 +1892,8 @@ function matRecolor(base, alvo, brilha) {
 let ultAvisoPol = -99, polenMao = null;
 const limiteSementes = () => valorFerramenta('cesto', dados.ferr.cesto);
 function novaSemente(mae, genPai) {
-  const g = cruza(mae.gen, genPai, Math.random), sem = { e: mae.d.e, g, base: mae.corBase };
+  const taxa = habilidade('mariposa') && noite > 0.5 ? MUTACAO * 3 : MUTACAO;
+  const g = cruza(mae.gen, genPai, Math.random, taxa), sem = { e: mae.d.e, g, base: mae.corBase };
   dados.sementes.push(sem);
   explode(mae.cabeca(V()), ['#fff3a0', '#ffd84a', '#ffffff'], 10, { vel: 0.4, vida: 1, tam: 0.06, grav: -0.2, forca: 2.5 });
   if (!$('bandeja').hidden && ferramenta === 'semear') abreBandeja('semear');
@@ -3105,6 +3108,8 @@ function atualizaDica() {
   if (!comecou) { el.hidden = true; return; }
   let t = '';
   if (ferramenta === 'semear') t = sel.semente ? 'Toque ' + (ESP[sel.semente].agua ? 'no lago' : 'na grama') + ' para plantar ' + ESP[sel.semente].nome.toLowerCase() + (sel.hib != null ? ' cruzada' : '') : 'Escolha uma semente';
+  else if (AV.pesca && ferramenta === 'mao') t = AV.pesca.estado === 'fisgada' ? 'Agora! Toque para puxar' : 'Esperando o peixe. Toque quando a boia afundar';
+  else if (pegaAv().ativo && ferramenta === 'mao' && !polenMao) t = 'Toque no chão para andar. Toque no lago para pescar';
   else if (polenMao && ferramenta === 'mao') t = 'Pólen de ' + polenMao.p.e.nome.toLowerCase() + ' na mão: toque em outra florida';
   else if (ferramenta === 'regar') t = 'Toque nas plantas para regar. Segure para regar mais';
   else if (ferramenta === 'decorar') t = sel.decor ? 'Toque no chão para colocar' : 'Escolha um item, ou toque num objeto para girar ou tirar';
@@ -3287,7 +3292,13 @@ $('cadCorpo').addEventListener('click', e => {
     const prox = proximoNivel(id, dados.ferr[id]); if (!prox || dados.petalas < prox.custo) return;
     dados.petalas -= prox.custo; dados.ferr[id]++; Som.desbloqueio();
     aviso(FERRAMENTAS[id].nome + ' melhorado', prox.desc, iconePetala());
-  } else if (acao === 'colocar') {
+  } else if (acao === 'avatar') { ligaAvatar(!pegaAv().ativo); if (pegaAv().ativo) { $('caderno').hidden = true; escolheFerramenta('mao'); return; } }
+  else if (acao === 'sentar') { $('caderno').hidden = true; senta(); return; }
+  else if (acao === 'joy') { pegaAv().joy = !pegaAv().joy; $('joy').hidden = !(pegaAv().ativo && pegaAv().joy); }
+  else if (acao === 'criatura') { pegaAv().criatura = id; montaAvatar(); Som.clique(); }
+  else if (acao === 'cor') { pegaAv().cor = +id; montaAvatar(); }
+  else if (acao === 'acess') { pegaAv().acess = id; montaAvatar(); }
+  else if (acao === 'colocar') {
     $('caderno').hidden = true; sel.decor = { t: id }; escolheFerramenta('decorar'); return;
   }
   atualizaPetalas(); salvar();
@@ -3304,11 +3315,13 @@ function desenhaCaderno(abrirId) {
   $('nPlantas').textContent = ' ' + nEsp + '/' + ESPECIES.length;
   $('nCristais').textContent = ' ' + nCri + '/' + CRISTAIS.length;
   $('nBichos').textContent = ' ' + nVis + '/' + VISITANTES.length;
+  $('nEsp').textContent = ' ' + criaturasLiberadas(restauradas()).length + '/' + CRIATURAS.length;
   $('cadResumo').textContent = 'Dia ' + diaN() + ' · ' + plantas.length + (plantas.length === 1 ? ' planta' : ' plantas') + ' · ' + dados.floridas + ' flores já abriram · ' + dados.adubo + (dados.adubo === 1 ? ' adubo' : ' adubos');
   document.querySelectorAll('.aba').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === abaCaderno)));
   let h = '';
   $('nCesta').textContent = ' ' + Object.keys(dados.receitas).length + '/' + RECEITAS.length;
   if (abaCaderno === 'cesta') h += htmlCesta();
+  else if (abaCaderno === 'espirito') h += htmlEspirito();
   else if (abaCaderno === 'plantas') {
     for (const e of ESPECIES) {
       const lib = dados.liberadas.includes(e.id), n = dados.espFlor[e.id] || 0;
@@ -3332,6 +3345,11 @@ function desenhaCaderno(abrirId) {
     for (const v of VISITANTES) {
       const visto = dados.visitantes[v.id];
       h += `<div class="entrada${visto ? '' : ' falta'}"><div class="ico">${iconeVisitante(v.id)}</div><div><h3>${visto ? v.nome : '???'}</h3><p>${visto ? v.texto : v.dica}</p></div></div>`;
+    }
+    h += '<h4 class="titulo-sec">Peixes · pescados e soltos</h4>';
+    for (const f of PEIXES) {
+      const n = dados.peixes[f.id] || 0, onde = f.ilhas ? f.ilhas.map(i => BIOMAS[i].nome).join(', ') : 'Qualquer ilha';
+      h += `<div class="entrada${n ? '' : ' falta'}"><div class="ico">${iconePeixe(f.cor)}</div><div><h3>${n ? f.nome : '???'} <span class="pilula ${f.rar}">${RARIDADE[f.rar]}</span></h3><p>${n ? f.texto : onde + (f.noite ? ', só à noite' : '') + '.'}</p>${n ? `<div class="meta">Pescado ${n}×</div>` : ''}</div></div>`;
     }
   }
   $('cadCorpo').innerHTML = h;
@@ -3381,6 +3399,8 @@ $('btMusica').onclick = () => {
   pintaBotoesSom(); salvar();
 };
 $('chipPetalas').onclick = () => abreCaderno('cesta');
+$('btEspirito').onclick = () => abreCaderno('espirito');
+$('btEspirito').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10" rx="6" ry="5"/><path d="M8.5 14.5c0 3 1.5 5.5 3.5 5.5s3.5-2.5 3.5-5.5"/><circle cx="10" cy="10" r=".8" fill="currentColor"/><circle cx="14" cy="10" r=".8" fill="currentColor"/></svg>';
 $('chipPetalas').querySelector('.i').innerHTML = iconePetala();
 atualizaPetalas();
 $('chipTempo').onclick = () => { const e = estadoClima(); aviso(NOME_ESTACAO[estacao] + ' · ' + NOME_CLIMA[e], e === 'seca' ? 'Regue as plantas ou chame a chuva numa nuvem' : e === 'geada' ? 'Lanternas acesas protegem as plantas sensíveis' : 'Toque numa nuvem para chamar a chuva', iconeClima(e)); };
@@ -3397,7 +3417,7 @@ pintaBotoesSom();
    Câmera e toques
    ========================================================= */
 const cam = { az: 0.42, pol: 1.02, zoom: 0.8, base: 40, vAz: 0, vPol: 0, desloc: 0 };
-const _alvoCam = V();
+const _alvoCam = V(), _centro = V();
 let ultimaInteracao = -99, arrastando = false;
 function distanciaBase() {
   const tv = Math.tan(camera.fov * Math.PI / 360), th = tv * camera.aspect;
@@ -3409,9 +3429,12 @@ function atualizaCamera(dt) {
     const k = Math.pow(0.9, dt * 60); cam.vAz *= k; cam.vPol *= k;
   }
   if (!comecou || U.tempo.value - ultimaInteracao > 25) cam.az += dt * 0.03;
+  if (AV.sentado) { cam.az += dt * 0.06; cam.zoom += (0.55 - cam.zoom) * Math.min(1, dt * 0.5); }
+  const segue = pegaAv().ativo ? 0.85 : 0;
+  _centro.x += (AV.pos.x * segue - _centro.x) * Math.min(1, dt * 2.5); _centro.z += (AV.pos.z * segue - _centro.z) * Math.min(1, dt * 2.5);
   const dist = cam.base * cam.zoom, alvoY = lerp(-1.5, 0.3, clamp((1 - cam.zoom) / 0.6, 0, 1));
-  camera.position.set(Math.sin(cam.pol) * Math.sin(cam.az) * dist, alvoY + Math.cos(cam.pol) * dist, Math.sin(cam.pol) * Math.cos(cam.az) * dist);
-  camera.lookAt(_alvoCam.set(0, alvoY, 0));
+  camera.position.set(_centro.x + Math.sin(cam.pol) * Math.sin(cam.az) * dist, alvoY + Math.cos(cam.pol) * dist, _centro.z + Math.sin(cam.pol) * Math.cos(cam.az) * dist);
+  camera.lookAt(_alvoCam.set(_centro.x, alvoY, _centro.z));
   const desejo = $('bandeja').hidden ? 0 : Math.min(140, innerHeight * 0.16);
   cam.desloc += (desejo - cam.desloc) * Math.min(1, dt * 6);
   if (Math.abs(cam.desloc) > 0.5) camera.setViewOffset(innerWidth, innerHeight, 0, cam.desloc, innerWidth, innerHeight);
@@ -3483,9 +3506,15 @@ cvs.addEventListener('contextmenu', e => e.preventDefault());
 cvs.addEventListener('wheel', e => { e.preventDefault(); const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); cam.zoom = clamp(cam.zoom * (1 + clamp(d, -120, 120) * 0.0012), 0.4, 1.2); ultimaInteracao = U.tempo.value; }, { passive: false });
 
 function toqueEm(x, y) {
+  if (AV.sentado) { levanta(); return; }
   const hits = raio(x, y);
   if (!hits.length) { fechaBolha(); return; }
   const tipoDe = h => h.object.userData.tipo;
+  if (AV.pesca) {
+    if (AV.pesca.estado === 'fisgada' || hits[0].object === lago) return pescaToque();
+    paraPesca();
+  }
+  if (pegaAv().ativo && toqueAvatar(hits, tipoDe)) return;
   const geo = hits.find(h => tipoDe(h) === 'geodo');
   if (geo && geo.distance < hits[0].distance + 1.5) { fechaBolha(); cavaGeodo(geo.object.userData.obj); return; }
   let h = hits[0];
@@ -3496,6 +3525,27 @@ function toqueEm(x, y) {
   if (ferramenta === 'regar') { const p = tipoDe(h) === 'planta' ? h.object.userData.obj.G.position.clone() : (pontoChao(x, y) || h.point); return rega(p, true); }
   if (ferramenta === 'decorar') return decorarEm(hits, h);
   interage(h);
+}
+// Com o espírito passeando, ele vai até o lugar antes de agir
+function toqueAvatar(hits, tipoDe) {
+  const h = hits[0], tipo = tipoDe(h), obj = h.object.userData.obj;
+  if (tipo === 'ilha' || tipo === 'bicho' || tipo === 'nuvem') return false;
+  if (ferramenta === 'decorar') return false;
+  const alvo = tipo === 'planta' || tipo === 'decor' ? obj.G.position : tipo === 'geodo' ? V(obj.x, 0, obj.z) : h.point;
+  if (ferramenta === 'semear') { vaiAte(alvo, 0.7, () => semearEm(hits)); return true; }
+  if (ferramenta === 'regar') { const p = alvo.clone(); if (tipo !== 'planta') p.y = h.point.y; else p.copy(obj.G.position); vaiAte(alvo, 0.9, () => rega(p, true)); return true; }
+  if (tipo === 'agua' || h.object === lago) {
+    const d = V(h.point.x - LAGO.x, 0, h.point.z - LAGO.z); if (d.lengthSq() < 0.01) d.set(1, 0, 0); d.normalize();
+    let m = V(LAGO.x + d.x * LAGO.r * 1.08, 0, LAGO.z + d.z * LAGO.r * 1.08);
+    for (let i = 0; i < 12 && !andavel(m.x, m.z); i++) m = V(LAGO.x + d.x * LAGO.r * (1.08 + i * 0.06), 0, LAGO.z + d.z * LAGO.r * (1.08 + i * 0.06));
+    const pt = h.point.clone();
+    vaiAte(m, 0.12, () => comecaPesca(pt)); return true;
+  }
+  if (tipo === 'geodo') { vaiAte(alvo, 0.7, () => cavaGeodo(obj)); return true; }
+  if (tipo === 'decor' && obj.d.t === 'banco') { vaiAte(alvo, 0.5, () => { AV.rot = obj.G.rotation.y; senta(); }); return true; }
+  if (tipo === 'planta' || tipo === 'decor') { vaiAte(alvo, 0.8, () => interage(h)); return true; }
+  if (h.object === terreno) { fechaBolha(); vaiAte(h.point, 0.12, null); explode(h.point.clone().add(V(0, 0.03, 0)), ['#ffffff', '#e9ffc8'], 5, { normal: true, vel: 0.3, vida: 0.5, tam: 0.04, grav: 1, forca: 1.5 }); return true; }
+  return false;
 }
 function falha(p, msg) {
   aviso('Não dá aqui', msg); Som.nao();
@@ -3683,6 +3733,7 @@ function rega(p, comSom) {
    ========================================================= */
 for (const d of dados.plantas) if (ESP[d.e]) { const p = new Planta(d); plantas.push(p); if (d.m) p.pintaSeca(); }
 dados.adubo = dados.adubo || 0; dados.hem = dados.hem || 'sul'; dados.sementes = dados.sementes || []; dados.fenos = dados.fenos || {};
+dados.avatar = Object.assign({ ativo: false, criatura: 'kodama', cor: 0, acess: 'nenhum', joy: false }, dados.avatar); dados.peixes = dados.peixes || {};
 dados.petalas = dados.petalas || 0; dados.cesta = dados.cesta || {}; dados.receitas = dados.receitas || {}; dados.ferr = Object.assign({ regador: 1, tesoura: 1, cesto: 1 }, dados.ferr);
 verificaDesbloqueios(true); // espécies novas de uma versão nova já liberadas pelo progresso
 for (const d of dados.decor || []) if (d.t === 'cristal' ? CRI[d.c] : DEC[d.t]) decors.push(new Decor(d));
@@ -3842,6 +3893,258 @@ function viaja(id) {
   setTimeout(() => location.reload(), 900);
 }
 
+
+/* =========================================================
+   Personagem: espírito que passeia, rega e planta de perto, pesca e contempla
+   ========================================================= */
+const AV = { G: null, corpo: null, asas: null, vara: null, pos: V(0, 0, 3.6), alvo: null, raioAlvo: 0.2, cb: null, rot: 0, sentado: false, pesca: null, achado: 45, joy: { x: 0, y: 0 }, teclas: new Set(), passo: 0 };
+const pegaAv = () => dados.avatar;
+function habilidade(id) { return pegaAv().ativo && pegaAv().criatura === id; }
+function curupiraPerto(p) { return habilidade('curupira') && Math.hypot(p.d.x - AV.pos.x, p.d.z - AV.pos.z) < 3; }
+function modeloAvatar(id, cor, acess) {
+  const k = new Kit(), out = { cabecaY: 0.5 };
+  const olhos = (y, z, s = 1) => { for (const l of [-1, 1]) k.add(GEO.esferaP, '#1e1a18', M(l * 0.055 * s, y, z, 0, 0, 0, 0.022 * s, 0.032 * s, 0.012)); };
+  if (id === 'kodama') {
+    k.add(GEO.esfera, cor, M(0, 0.2, 0, 0, 0, 0, 0.1, 0.16, 0.09));
+    k.add(GEO.esfera, cor, M(0, 0.45, 0, 0.1, 0, 0, 0.17, 0.14, 0.15));
+    olhos(0.46, 0.135); k.add(GEO.esferaP, '#1e1a18', M(0, 0.4, 0.14, 0, 0, 0, 0.02, 0.012, 0.01));
+    for (const l of [-1, 1]) tronco(k, V(l * 0.08, 0.27, 0), V(l * 0.15, 0.17, 0.02), 0.025, 0.02, cor, 5);
+    out.cabecaY = 0.58;
+  } else if (id === 'curupira') {
+    k.add(GEO.esfera, cor, M(0, 0.22, 0, 0, 0, 0, 0.11, 0.15, 0.09));
+    k.add(GEO.esfera, '#c98a5a', M(0, 0.46, 0, 0, 0, 0, 0.12, 0.12, 0.115));
+    olhos(0.47, 0.105, 0.8);
+    for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * 2.2, d = V(Math.sin(a) * 0.5, 0.8, -0.6).normalize(); k.add(new THREE.ConeGeometry(0.045, 0.2, 6), i % 2 ? '#ff6a1a' : '#e8341a', MY(V(Math.sin(a) * 0.08, 0.53, -0.04).addScaledVector(d, 0.08), d)); }
+    for (const l of [-1, 1]) { tronco(k, V(l * 0.05, 0.1, 0), V(l * 0.05, 0.01, 0), 0.025, 0.022, '#c98a5a', 5); k.add(GEO.esfera, '#c98a5a', M(l * 0.05, 0.015, -0.04, 0, 0, 0, 0.03, 0.02, 0.05)); }
+    for (const l of [-1, 1]) tronco(k, V(l * 0.09, 0.28, 0), V(l * 0.16, 0.18, 0.03), 0.022, 0.018, '#c98a5a', 5);
+    out.cabecaY = 0.6;
+  } else if (id === 'mariposa') {
+    k.add(GEO.esfera, cor, M(0, 0.25, 0, 0, 0, 0, 0.1, 0.17, 0.1));
+    k.add(GEO.esfera, cor, M(0, 0.47, 0.02, 0, 0, 0, 0.1, 0.09, 0.09));
+    olhos(0.48, 0.09, 0.8);
+    for (const l of [-1, 1]) { tronco(k, V(l * 0.03, 0.54, 0.03), V(l * 0.09, 0.68, 0.06), 0.006, 0.005, '#8a7a5a', 3); k.add(GEO.esferaP, '#f4e6b0', M(l * 0.09, 0.68, 0.06, 0, 0, 0, 0.02)); }
+    const ka = new Kit();
+    for (const l of [-1, 1]) {
+      ka.add(GEO.petala, (lx, ly, lz) => grad('#9fe0b0', '#d8f8d0', lz * 0.8).lerp(lin('#c84a6a'), Math.max(0, 1 - Math.hypot(lx, lz - 0.55) * 6)), M(l * 0.04, 0.32, -0.03, -0.25, l * 1.3, 0, 0.22, 0.01, 0.3));
+      ka.add(GEO.petala, verde('#8fd0a0', '#c8f0c0'), M(l * 0.03, 0.2, -0.03, 0.5, l * 2.0, 0, 0.12, 0.01, 0.24));
+    }
+    out.asas = ka.build(); out.cabecaY = 0.56; out.voa = true;
+  } else {
+    k.add(new THREE.ConeGeometry(0.1, 0.32, 10), '#3aa0a0', M(0, 0.16, 0, Math.PI, 0, 0));
+    k.add(GEO.petala, '#5ac0b8', M(0, 0.02, -0.02, -1.2, 0, 0, 0.12, 0.012, 0.1));
+    k.add(GEO.esfera, cor, M(0, 0.38, 0, 0, 0, 0, 0.1, 0.12, 0.085));
+    k.add(GEO.esfera, '#b07a5a', M(0, 0.55, 0, 0, 0, 0, 0.1, 0.11, 0.1));
+    k.add(GEO.esfera, '#2a1a14', M(0, 0.53, -0.05, 0.25, 0, 0, 0.12, 0.2, 0.08));
+    olhos(0.56, 0.09, 0.8);
+    out.cabecaY = 0.66; out.voa = true;
+  }
+  const y = out.cabecaY;
+  if (acess === 'chapeu') { k.add(new THREE.CylinderGeometry(0.2, 0.2, 0.015, 16), '#e6c46a', M(0, y, 0), true); k.add(new THREE.CylinderGeometry(0.08, 0.1, 0.08, 12), '#d8b45a', M(0, y + 0.045, 0), true); k.add(new THREE.CylinderGeometry(0.102, 0.102, 0.02, 12), '#c84a3a', M(0, y + 0.012, 0)); }
+  else if (acess === 'flor') { for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; k.add(GEO.petala, '#f59ab8', M(0.1 + Math.cos(a) * 0.012, y - 0.04, 0.04 + Math.sin(a) * 0.012, -1.3, a, 0, 0.022, 0.006, 0.04)); } k.add(GEO.esferaP, '#f6d24a', M(0.1, y - 0.035, 0.04, 0, 0, 0, 0.014)); }
+  else if (acess === 'cachecol') { k.add(new THREE.TorusGeometry(0.085, 0.03, 6, 16), '#d8443a', M(0, y - 0.2, 0, Math.PI / 2, 0, 0)); k.add(GEO.caixa, '#d8443a', M(0.04, y - 0.28, 0.07, 0.2, 0, 0.2, 0.04, 0.12, 0.02)); }
+  out.corpo = k.build();
+  return out;
+}
+const matAvatar = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, emissive: new THREE.Color(0, 0, 0) });
+const matAsas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, emissive: lin('#9fe0b0').clone(), emissiveIntensity: 0 });
+const ESC_AV = 1.35;
+function montaAvatar() {
+  if (AV.G) { scene.remove(AV.G); AV.corpo.geometry.dispose(); if (AV.asas) AV.asas.geometry.dispose(); }
+  const a = pegaAv(), m = modeloAvatar(a.criatura, CORES_AVATAR[a.cor] || CORES_AVATAR[0], a.acess);
+  AV.G = new THREE.Group(); AV.G.scale.setScalar(ESC_AV); AV.m = m;
+  AV.corpo = new THREE.Mesh(m.corpo, matAvatar); AV.corpo.castShadow = true; AV.G.add(AV.corpo);
+  AV.asas = m.asas ? new THREE.Mesh(m.asas, matAsas) : null; if (AV.asas) AV.G.add(AV.asas);
+  const kv = new Kit(); tronco(kv, V(0.12, 0.25, 0.05), V(0.2, 0.62, 0.42), 0.008, 0.005, '#8a5a36', 4);
+  AV.vara = new THREE.Mesh(kv.build(), MAT.solido); AV.vara.visible = false; AV.G.add(AV.vara);
+  AV.G.visible = a.ativo;
+  scene.add(AV.G);
+}
+// Linha e boia da pesca
+const boia = new THREE.Mesh(GEO.esferaP, new THREE.MeshStandardMaterial({ color: lin('#e8443a'), roughness: 0.4 }));
+boia.scale.setScalar(0.06); boia.visible = false; scene.add(boia);
+const linhaGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3));
+const linha = new THREE.Line(linhaGeo, new THREE.LineBasicMaterial({ color: 0xf4f0e0, transparent: true, opacity: 0.7 })); linha.visible = false; linha.frustumCulled = false; scene.add(linha);
+const peixeMesh = new THREE.Mesh(GEO.esfera, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.2 })); peixeMesh.visible = false; scene.add(peixeMesh);
+let peixeSalto = null;
+
+function chao(x, z) { return Math.max(hTerreno(x, z), NIVEL - 0.08); }
+function andavel(x, z) { return dentroDaIlha(x, z, 0.45) && hTerreno(x, z) > NIVEL - 0.25; }
+function ligaAvatar(on) {
+  const a = pegaAv(); a.ativo = on;
+  if (on) {
+    if (!andavel(AV.pos.x, AV.pos.z)) AV.pos.set(0, 0, 3.6);
+    if (!andavel(AV.pos.x, AV.pos.z)) for (let i = 0; i < 40; i++) { const x = rnd(-4, 4), z = rnd(-4, 4); if (andavel(x, z)) { AV.pos.set(x, 0, z); break; } }
+    explode(V(AV.pos.x, chao(AV.pos.x, AV.pos.z) + 0.4, AV.pos.z), ['#ffffff', '#d8f8d0', '#fff3a0'], 16, { vel: 0.6, vida: 1.2, tam: 0.08, grav: -0.2, forca: 2 });
+  } else { paraPesca(); levanta(); AV.alvo = null; }
+  AV.G.visible = on; $('joy').hidden = !(on && a.joy);
+  salvar(); atualizaDica();
+}
+function vaiAte(p, raio, cb) {
+  if (AV.sentado) levanta();
+  if (AV.pesca) paraPesca();
+  AV.alvo = V(p.x, 0, p.z); AV.raioAlvo = raio; AV.cb = cb;
+  if (Math.hypot(p.x - AV.pos.x, p.z - AV.pos.z) <= raio) { AV.alvo = null; AV.cb = null; if (cb) cb(); }
+}
+const _mv = V();
+function atualizaAvatar(dt, t) {
+  if (!pegaAv().ativo || !AV.G) return;
+  // teclado e joystick, no sentido da câmera
+  let jx = AV.joy.x, jy = AV.joy.y;
+  if (AV.teclas.has('a') || AV.teclas.has('arrowleft')) jx -= 1;
+  if (AV.teclas.has('d') || AV.teclas.has('arrowright')) jx += 1;
+  if (AV.teclas.has('w') || AV.teclas.has('arrowup')) jy -= 1;
+  if (AV.teclas.has('s') || AV.teclas.has('arrowdown')) jy += 1;
+  _mv.set(0, 0, 0);
+  if (Math.hypot(jx, jy) > 0.15) {
+    if (AV.sentado) levanta(); if (AV.pesca) paraPesca();
+    AV.alvo = null; AV.cb = null;
+    _mv.set(-Math.sin(cam.az) * -jy + Math.cos(cam.az) * jx, 0, -Math.cos(cam.az) * -jy - Math.sin(cam.az) * jx);
+    if (_mv.length() > 1) _mv.normalize();
+  } else if (AV.alvo) {
+    _mv.set(AV.alvo.x - AV.pos.x, 0, AV.alvo.z - AV.pos.z);
+    const d = _mv.length();
+    if (d <= AV.raioAlvo) { const cb = AV.cb; AV.alvo = null; AV.cb = null; _mv.set(0, 0, 0); if (cb) cb(); }
+    else _mv.multiplyScalar(Math.min(1, d / 0.3) / d);
+  }
+  const anda = _mv.length() > 0.01;
+  if (anda) {
+    const vel = 1.7, nx = AV.pos.x + _mv.x * vel * dt, nz = AV.pos.z + _mv.z * vel * dt;
+    if (andavel(nx, nz)) AV.pos.set(nx, 0, nz);
+    else if (andavel(nx, AV.pos.z)) AV.pos.x = nx;
+    else if (andavel(AV.pos.x, nz)) AV.pos.z = nz;
+    else if (AV.alvo) { const cb = AV.cb; AV.alvo = null; AV.cb = null; if (cb) cb(); }
+    AV.rot += angDif(AV.rot, Math.atan2(_mv.x, _mv.z)) * Math.min(1, dt * 10);
+    AV.passo += dt * 11;
+    ultimaInteracao = U.tempo.value;
+  }
+  const voa = AV.m.voa, y0 = chao(AV.pos.x, AV.pos.z) + (voa ? 0.18 + Math.sin(t * 2.2) * 0.05 : 0);
+  AV.G.position.set(AV.pos.x, y0 + (anda && !voa ? Math.abs(Math.sin(AV.passo)) * 0.05 : 0) - (AV.sentado ? 0.06 : 0), AV.pos.z);
+  AV.G.rotation.set(anda ? 0.12 : 0, AV.rot, anda && !voa ? Math.sin(AV.passo) * 0.08 : 0);
+  if (AV.asas) { AV.asas.rotation.y = 0; AV.asas.scale.x = 0.7 + 0.3 * Math.abs(Math.sin(t * (anda ? 14 : 4))); matAsas.emissiveIntensity = noite * 0.9; }
+  matAvatar.emissiveIntensity = 0;
+  // Kodama acha sementes escondidas enquanto passeia
+  if (habilidade('kodama') && anda) {
+    AV.achado -= dt;
+    if (AV.achado <= 0) {
+      AV.achado = rnd(50, 90);
+      if (Math.random() < 0.6 && dados.sementes.length < limiteSementes()) {
+        const e = escolhe(dados.liberadas.map(i => ESP[i]).filter(temGenetica)), r = Math.random;
+        const g = genomaSelvagem(e.cor.toLowerCase(), r);
+        if (r() < 0.6) g.p[1] = 'd'; if (r() < 0.35) g.b[1] = 'l'; if (r() < 0.3) g.t = ['G', 'G'];
+        dados.sementes.push({ e: e.id, g, base: e.cor.toLowerCase() });
+        explode(AV.G.position.clone().add(V(0, 0.2, 0)), ['#9ff0b0', '#ffffff'], 12, { vel: 0.5, vida: 1, tam: 0.07, grav: -0.2, forca: 2 });
+        aviso('O kodama achou uma semente', e.nome + ' escondida na terra · veja em Semear', iconeEspecie(e.id)); salvar();
+      }
+    }
+  }
+  atualizaPesca(dt, t);
+}
+// Pesca: espera, a boia afunda, toque a tempo. O peixe é solto de volta.
+function comecaPesca(pt) {
+  const dir = V(pt.x - LAGO.x, 0, pt.z - LAGO.z); if (dir.lengthSq() < 0.01) dir.set(1, 0, 0); dir.normalize();
+  AV.rot = Math.atan2(-dir.x, -dir.z);
+  const b = V(LAGO.x + dir.x * LAGO.r * 0.55, NIVEL + 0.02, LAGO.z + dir.z * LAGO.r * 0.55);
+  AV.pesca = { estado: 'espera', t: esperaMordida(habilidade('iara'), Math.random), boia: b };
+  AV.vara.visible = true; boia.visible = true; linha.visible = true; boia.position.copy(b);
+  onda(b.x, b.z, 0.5); Som.plop(); atualizaDica();
+}
+function paraPesca() { if (!AV.pesca) return; AV.pesca = null; AV.vara.visible = false; boia.visible = false; linha.visible = false; atualizaDica(); }
+const _ponta = V();
+function atualizaPesca(dt, t) {
+  if (peixeSalto) {
+    peixeSalto.t += dt / 1.1;
+    const k = peixeSalto.t, P = peixeSalto.de;
+    peixeMesh.position.set(P.x + peixeSalto.dx * k, P.y + Math.sin(k * Math.PI) * 0.9, P.z + peixeSalto.dz * k);
+    peixeMesh.rotation.set(0, Math.atan2(peixeSalto.dx, peixeSalto.dz), (k - 0.5) * 2.4);
+    if (k >= 1) { peixeMesh.visible = false; onda(peixeMesh.position.x, peixeMesh.position.z, 1.2); Som.plop(); explode(peixeMesh.position.clone(), ['#dff3f7', '#ffffff'], 10, { normal: true, vel: 0.7, vida: 0.6, tam: 0.06, grav: 3, forca: 1.2 }); peixeSalto = null; }
+  }
+  const P = AV.pesca; if (!P) return;
+  AV.G.localToWorld(_ponta.set(0.2, 0.62, 0.42));
+  const b = P.boia;
+  let afunda = 0;
+  if (P.estado === 'espera') { P.t -= dt; if (P.t <= 0) { P.estado = 'fisgada'; P.t = JANELA_FISGADA; onda(b.x, b.z, 1); Som.plop(); atualizaDica(); } }
+  else if (P.estado === 'fisgada') { afunda = 0.06; P.t -= dt; if (P.t <= 0) { aviso('Escapou', 'O peixe soltou a isca. Espere de novo', iconePeixe('#8a9aa0')); P.estado = 'espera'; P.t = esperaMordida(habilidade('iara'), Math.random); atualizaDica(); } }
+  else if (P.estado === 'pausa') { P.t -= dt; if (P.t <= 0) { P.estado = 'espera'; P.t = esperaMordida(habilidade('iara'), Math.random); atualizaDica(); } }
+  boia.position.set(b.x, b.y + Math.sin(t * 2) * 0.012 - afunda + (afunda ? Math.sin(t * 30) * 0.015 : 0), b.z);
+  const a = linhaGeo.attributes.position; a.setXYZ(0, _ponta.x, _ponta.y, _ponta.z); a.setXYZ(1, boia.position.x, boia.position.y, boia.position.z); a.needsUpdate = true;
+}
+function pescaToque() {
+  const P = AV.pesca;
+  if (P.estado === 'fisgada') {
+    const peixe = sorteiaPeixe(ILHA.id, noite > 0.5, habilidade('iara'), Math.random), novo = !dados.peixes[peixe.id];
+    dados.peixes[peixe.id] = (dados.peixes[peixe.id] || 0) + 1;
+    const pt = PETALAS_PEIXE[peixe.rar]; dados.petalas += pt; atualizaPetalas();
+    peixeMesh.material.color.copy(lin(peixe.cor)); peixeMesh.scale.set(0.07 * peixe.tam, 0.06 * peixe.tam, 0.16 * peixe.tam); peixeMesh.visible = true;
+    peixeMesh.material.emissive = peixe.id === 'luar' ? lin('#7fd0ff').clone() : new THREE.Color(0, 0, 0);
+    const dx = rnd(-0.6, 0.6), dz = rnd(-0.6, 0.6);
+    peixeSalto = { t: 0, de: P.boia.clone(), dx, dz };
+    explode(P.boia.clone(), ['#dff3f7', '#ffffff'], 12, { normal: true, vel: 0.8, vida: 0.6, tam: 0.06, grav: 3, forca: 1.2 });
+    Som.desbloqueio();
+    aviso(novo ? 'Peixe novo' : 'Pescou', peixe.nome + ' · +' + pt + ' pétalas · solto de volta no lago', iconePeixe(peixe.cor));
+    if (novo) setTimeout(() => aviso(peixe.nome, peixe.texto, iconePeixe(peixe.cor)), 1600);
+    P.estado = 'pausa'; P.t = 2.5; salvar(); atualizaDica();
+  } else if (P.estado === 'espera') {
+    aviso('Calma', 'Espere a boia afundar', iconePeixe('#8a9aa0'));
+    P.t = Math.max(P.t, 2);
+  }
+}
+function iconePeixe(cor) { return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 24c6-9 18-11 26-4l8-6v20l-8-6c-8 7-20 5-26-4z" fill="${cor}" stroke="#0003" stroke-width="1"/><circle cx="15" cy="22" r="2" fill="#1e1a18"/><path d="M22 18q3 6 0 12" stroke="#0002" stroke-width="1.5" fill="none"/></svg>`; }
+// Contemplar: senta, a interface some e a câmera gira devagar
+function senta() {
+  if (AV.pesca) paraPesca();
+  AV.sentado = true; AV.zoomAntes = cam.zoom; document.body.classList.add('zen'); fechaBolha();
+  Som.clique();
+}
+function levanta() {
+  if (!AV.sentado) return;
+  AV.sentado = false; document.body.classList.remove('zen');
+  if (AV.zoomAntes) cam.zoom = AV.zoomAntes;
+}
+// Joystick virtual (celular) e teclado (computador)
+(() => {
+  const base = $('joy'), bola = base.querySelector('i');
+  let id = null;
+  const move = e => {
+    const r = base.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let x = (e.clientX - cx) / (r.width / 2), y = (e.clientY - cy) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    AV.joy.x = x; AV.joy.y = y; bola.style.transform = `translate(${x * 30}px, ${y * 30}px)`;
+  };
+  base.addEventListener('pointerdown', e => { id = e.pointerId; base.setPointerCapture(id); move(e); e.stopPropagation(); });
+  base.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+  const solta = e => { if (e.pointerId !== id) return; id = null; AV.joy.x = AV.joy.y = 0; bola.style.transform = ''; };
+  base.addEventListener('pointerup', solta); base.addEventListener('pointercancel', solta);
+  const util = e => pegaAv().ativo && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName);
+  addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (util() && /^(w|a|s|d|arrow(up|down|left|right))$/.test(k)) { AV.teclas.add(k); e.preventDefault(); } });
+  addEventListener('keyup', e => AV.teclas.delete(e.key.toLowerCase()));
+  addEventListener('blur', () => AV.teclas.clear());
+})();
+function htmlEspirito() {
+  const a = pegaAv(), libs = criaturasLiberadas(restauradas());
+  let h = `<div class="entrada"><div class="ico">${iconeCriatura(a.criatura)}</div><div><h3>Passear com o espírito</h3><p>Toque no chão para andar${MOVEL ? ' ou use o joystick' : ', ou use W A S D e as setas'}. Com ele, você rega e planta de perto, pesca tocando no lago e senta para contemplar.</p><div class="acoes"><button class="bt${a.ativo ? '' : ' forte'}" data-acao="avatar">${a.ativo ? 'Guardar o espírito' : 'Passear'}</button>${a.ativo ? '<button class="bt" data-acao="sentar">Sentar e contemplar</button>' : ''}${MOVEL ? `<button class="bt" data-acao="joy">Joystick: ${a.joy ? 'ligado' : 'desligado'}</button>` : ''}</div></div></div>`;
+  h += '<h4 class="titulo-sec">Criaturas</h4>';
+  for (const c of CRIATURAS) {
+    const lib = libs.includes(c.id), escolhida = a.criatura === c.id;
+    h += `<div class="entrada${lib ? '' : ' falta'}"><div class="ico">${iconeCriatura(c.id)}</div><div><h3>${c.nome} <span class="pilula comum">${c.origem}</span></h3><p>${c.texto}</p><div class="meta">${lib ? c.habilidade : 'Libera ao restaurar a ' + BIOMAS[c.libera].nome}</div>${lib ? `<div class="acoes"><button class="bt${escolhida ? '' : ' forte'}" data-acao="criatura" data-id="${c.id}"${escolhida ? ' disabled' : ''}>${escolhida ? 'Escolhida' : 'Escolher'}</button></div>` : ''}</div></div>`;
+  }
+  h += '<h4 class="titulo-sec">Aparência</h4><div class="entrada"><div class="ico">' + iconeCriatura(a.criatura) + '</div><div><h3>Cor</h3><div class="acoes">' +
+    CORES_AVATAR.map((c, i) => `<button class="amostra${a.cor === i ? ' on' : ''}" style="background:${c}" data-acao="cor" data-id="${i}" aria-label="Cor ${i + 1}"></button>`).join('') +
+    '</div><h3 style="margin-top:10px">Acessório</h3><div class="acoes">' +
+    Object.entries(ACESSORIOS).map(([id, n]) => `<button class="bt${a.acess === id ? ' forte' : ''}" data-acao="acess" data-id="${id}">${n}</button>`).join('') + '</div></div></div>';
+  return h;
+}
+function iconeCriatura(id) {
+  const c = CORES_AVATAR[pegaAv().cor] || '#f4efe2';
+  const olhos = '<circle cx="20" cy="22" r="2.2" fill="#1e1a18"/><circle cx="28" cy="22" r="2.2" fill="#1e1a18"/>';
+  const f = {
+    kodama: `<ellipse cx="24" cy="36" rx="7" ry="9" fill="${c}"/><ellipse cx="24" cy="21" rx="12" ry="10" fill="${c}" stroke="#0002"/>${olhos}`,
+    curupira: `<path d="M14 18c0-10 6-12 10-6 4-6 10-4 10 6z" fill="#e8441a"/><circle cx="24" cy="22" r="8" fill="#c98a5a"/>${olhos}<ellipse cx="24" cy="37" rx="7" ry="8" fill="${c}"/>`,
+    mariposa: `<path d="M24 26C12 8 4 16 8 26s12 8 16 2zM24 26c12-18 20-10 16 0s-12 8-16 2z" fill="#a8e8b8"/><circle cx="14" cy="22" r="2.5" fill="#c84a6a"/><circle cx="34" cy="22" r="2.5" fill="#c84a6a"/><ellipse cx="24" cy="30" rx="4" ry="10" fill="${c}"/>`,
+    iara: `<path d="M18 30q6 14 0 14l6-4 6 4q-6 0 0-14z" fill="#3aa0a0"/><ellipse cx="24" cy="30" rx="6" ry="6" fill="${c}"/><path d="M14 22c0-12 20-12 20 0v12h-4V22H18v12h-4z" fill="#2a1a14"/><circle cx="24" cy="20" r="6.5" fill="#b07a5a"/><circle cx="21.5" cy="20" r="1.5" fill="#1e1a18"/><circle cx="26.5" cy="20" r="1.5" fill="#1e1a18"/>`,
+  }[id];
+  return `<svg viewBox="0 0 48 48" aria-hidden="true">${f}</svg>`;
+}
+montaAvatar();
+
 function redimensiona() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setPixelRatio(pr);
@@ -3892,7 +4195,7 @@ $('cadQualidade').addEventListener('change', e => {
 });
 // ?fps mostra um painel com desempenho; __jardim serve aos testes automáticos.
 const painelFps = /[?&]fps/.test(location.search) ? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'painelFps' })) : null;
-window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade, plantas: () => plantas.map(p => p.d), dados: () => dados, colher: i => colher(plantas[i]), ilha: id => tocaIlha(id), tempo: () => U.tempo.value };
+window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade, plantas: () => plantas.map(p => p.d), dados: () => dados, colher: i => colher(plantas[i]), ilha: id => tocaIlha(id), av: AV, camera, toque: (x, y) => toqueEm(x, y), tempo: () => U.tempo.value };
 renderer.info.autoReset = false;
 
 window.addEventListener('resize', redimensiona);
@@ -3991,6 +4294,7 @@ function quadro() {
   for (const il of ilhotas) { il.m.position.y = il.y + Math.sin(t * 0.4 + il.fase) * 0.25; il.m.rotation.y += dt * 0.02; }
   for (const il of ilhasLonge) il.m.position.y = il.y + Math.sin(t * 0.25 + il.fase) * 0.35;
 
+  atualizaAvatar(dt, t);
   for (const p of plantas) p.atualiza(dt, t);
   for (const o of decors) o.atualiza(dt, t);
   for (let i = geodos.length - 1; i >= 0; i--) geodos[i].atualiza(dt, t);
@@ -4069,6 +4373,7 @@ function quadro() {
 }
 requestAnimationFrame(quadro);
 
+$('joy').hidden = !(pegaAv().ativo && pegaAv().joy);
 // Depois de uma viagem, entra direto (o som volta no primeiro toque)
 if (chegouDeViagem) {
   $('entrar').click();

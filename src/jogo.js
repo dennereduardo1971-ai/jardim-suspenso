@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from './render/BloomV1.js';
 import { carrega, grava, exportaTexto, importaTexto } from './core/save';
+import { genomaSelvagem, fenotipo, cruza, chaveFenotipo, descreve } from './plantas/genetica';
 import { estacaoDe, fatorEstacao, sorteiaClima, evaporacao, passoSaude, cresceAusente, NOME_ESTACAO } from './mundo/estacoes';
 import { shaderPintura } from './render/pintura';
 import { AutoAjuste, perfil, nivelInicial, leEscolha, gravaEscolha } from './core/qualidade';
@@ -59,28 +60,66 @@ function tomHex(hex, dl, ds = 0) {
    Dados do jardim
    ========================================================= */
 const ESPECIES = [
-  { id: 'margarida', nome: 'Margarida', min: 2, prefere: 'primavera', porte: 'p', desb: 0, nota: 0, cor: '#f7f4e6', melifera: true,
+  { id: 'margarida', nome: 'Margarida', min: 2, ico: 'raios', centro: '#f2b92a', prefere: 'primavera', porte: 'p', desb: 0, nota: 0, cor: '#f7f4e6', melifera: true,
     texto: 'Abre de manhã e fecha à noite. O nome vem do grego margarites, que quer dizer pérola.' },
-  { id: 'tulipa', nome: 'Tulipa', min: 3, prefere: 'primavera', porte: 'p', desb: 0, nota: 2, cor: '#e0404c', tubular: true,
+  { id: 'tulipa', nome: 'Tulipa', min: 3, ico: 'taca', prefere: 'primavera', porte: 'p', desb: 0, nota: 2, cor: '#e0404c', tubular: true,
     texto: 'Cada tulipa nasce de um bulbo. Mesmo cortada, continua crescendo um pouquinho no vaso.' },
   { id: 'dente', nome: 'Dente-de-leão', min: 2.5, prefere: 'primavera', porte: 'p', desb: 0, nota: 4, cor: '#f4f4ee',
     texto: 'Quando virar uma bolinha branca, toque nela: o vento leva as sementes e nascem mudas novas.' },
-  { id: 'lavanda', nome: 'Lavanda', min: 4, prefere: 'verao', porte: 'm', desb: 1, nota: 5, cor: '#8c6cc8', melifera: true, tubular: true,
+  { id: 'lavanda', nome: 'Lavanda', min: 4, ico: 'espiga', prefere: 'verao', porte: 'm', desb: 1, nota: 5, cor: '#8c6cc8', melifera: true, tubular: true,
     texto: 'Perfume calmante que as abelhas adoram. Floresce em espigas roxas.' },
   { id: 'cogumelo', nome: 'Cogumelo-luminoso', min: 3, prefere: 'outono', porte: 'p', desb: 2, nota: 7, cor: '#56e6d4', semFlor: true,
     texto: 'Brilha no escuro como os fungos bioluminescentes da Mata Atlântica. Fica lindo à noite.' },
   { id: 'samambaia', nome: 'Samambaia', min: 4, porte: 'm', desb: 3, nota: 3, cor: '#4f9a45', semFlor: true,
     texto: 'Planta antiga, do tempo dos dinossauros. As folhas novas nascem enroladinhas.' },
-  { id: 'hortensia', nome: 'Hortênsia', min: 5, prefere: 'verao', porte: 'm', desb: 5, nota: 6, cor: '#86a6e6', melifera: true, tubular: true,
+  { id: 'hortensia', nome: 'Hortênsia', min: 5, ico: 'arbusto', prefere: 'verao', porte: 'm', desb: 5, nota: 6, cor: '#86a6e6', melifera: true, tubular: true,
     texto: 'A cor muda com o solo: azul em terra ácida e rosa em terra alcalina.' },
-  { id: 'girassol', nome: 'Girassol', min: 5, prefere: 'verao', sensivel: true, porte: 'm', desb: 7, nota: 1, cor: '#f5c21c', melifera: true,
+  { id: 'girassol', nome: 'Girassol', min: 5, ico: 'raios', centro: '#5a3a18', prefere: 'verao', sensivel: true, porte: 'm', desb: 7, nota: 1, cor: '#f5c21c', melifera: true,
     texto: 'Acompanha o sol durante o dia. Aqui ele vira devagar para onde o sol está.' },
-  { id: 'vitoria', nome: 'Vitória-régia', min: 6, prefere: 'verao', sensivel: true, porte: 'm', desb: 9, nota: 8, cor: '#f1a8c4', agua: true,
+  { id: 'vitoria', nome: 'Vitória-régia', min: 6, ico: 'lotus', prefere: 'verao', sensivel: true, porte: 'm', desb: 9, nota: 8, cor: '#f1a8c4', agua: true,
     texto: 'Planta da Amazônia. Só nasce na água: plante no meio do lago.' },
-  { id: 'cerejeira', nome: 'Cerejeira', min: 10, prefere: 'primavera', porte: 'a', desb: 12, nota: 9, cor: '#f5b3c9', arvore: true,
+  { id: 'cerejeira', nome: 'Cerejeira', min: 10, ico: 'arvore', prefere: 'primavera', porte: 'a', desb: 12, nota: 9, cor: '#f5b3c9', arvore: true,
     texto: 'No Japão a florada vira festa, o hanami: as pessoas param só para olhar as flores.' },
-  { id: 'ipe', nome: 'Ipê-amarelo', min: 12, prefere: 'inverno', porte: 'a', desb: 16, nota: 10, cor: '#f4c20f', arvore: true,
+  { id: 'ipe', nome: 'Ipê-amarelo', min: 12, ico: 'arvore', prefere: 'inverno', porte: 'a', desb: 16, nota: 10, cor: '#f4c20f', arvore: true,
     texto: 'Árvore símbolo do Brasil. No fim do inverno perde as folhas e se cobre inteira de flores amarelas.' },
+  { id: 'camomila', nome: 'Camomila', min: 2.5, porte: 'p', desb: 2, nota: 2, cor: '#fbfaf2', prefere: 'primavera', melifera: true, ico: 'raios', centro: '#f2c12e',
+    texto: 'Usada em chá há milhares de anos. O miolo amarelo é feito de centenas de florzinhas minúsculas.' },
+  { id: 'cosmos', nome: 'Cosmos', min: 3, porte: 'p', desb: 4, nota: 4, cor: '#ee8ec0', prefere: 'verao', melifera: true, ico: 'raios', centro: '#f0b52a',
+    texto: 'Veio do México. O nome vem do grego kosmos, que quer dizer ordem e harmonia, por causa das pétalas bem arrumadas.' },
+  { id: 'morango', nome: 'Morangueiro', min: 4, porte: 'p', desb: 6, nota: 7, cor: '#fbfaf3', prefere: 'primavera', melifera: true, ico: 'morango',
+    texto: 'Os pontinhos de fora do morango é que são os frutos de verdade: cada um guarda uma semente.' },
+  { id: 'zinia', nome: 'Zínia', min: 3.5, porte: 'p', desb: 8, nota: 5, cor: '#f2683a', prefere: 'verao', melifera: true, ico: 'raios', centro: '#c9a13a',
+    texto: 'Nativa do México. Em 2016 uma zínia floresceu na Estação Espacial Internacional: foi uma das primeiras flores do espaço.' },
+  { id: 'acafrao', nome: 'Açafrão', min: 3, porte: 'p', desb: 10, nota: 9, cor: '#9b6fd6', prefere: 'outono', ico: 'taca',
+    texto: 'Floresce no outono. Os fiozinhos vermelhos do meio viram o tempero açafrão, colhido à mão: é a especiaria mais cara do mundo.' },
+  { id: 'gerbera', nome: 'Gérbera', min: 4, porte: 'p', desb: 11, nota: 0, cor: '#e8344a', prefere: 'primavera', melifera: true, ico: 'raios', centro: '#4a3218',
+    texto: 'Da África do Sul, parente do girassol. Cada "flor" é um buquê de centenas de florzinhas juntas.' },
+  { id: 'salvia', nome: 'Sálvia-vermelha', min: 4, porte: 'm', desb: 13, nota: 6, cor: '#e02a2a', prefere: 'verao', tubular: true, ico: 'espiga',
+    texto: 'Nativa do Brasil. As flores em tubo são feitas sob medida para o bico do beija-flor.' },
+  { id: 'lirio', nome: 'Lírio', min: 5, porte: 'm', desb: 14, nota: 8, cor: '#f39040', prefere: 'primavera', ico: 'taca',
+    texto: 'Nasce de um bulbo feito de escamas. O pólen alaranjado mancha a roupa com facilidade.' },
+  { id: 'suculenta', nome: 'Echevéria', min: 5, porte: 'p', desb: 15, nota: 3, cor: '#f6a05a', prefere: 'verao', resisteSeca: true, ico: 'roseta',
+    texto: 'Suculenta que guarda água nas folhas grossas. Uma folha caída pode virar uma planta nova inteira. Aguenta a seca.' },
+  { id: 'tremoco', nome: 'Tremoço', min: 5, porte: 'm', desb: 18, nota: 10, cor: '#6a7fe0', prefere: 'primavera', melifera: true, ico: 'espiga',
+    texto: 'Parente do feijão. Nas raízes vivem bactérias que tiram nitrogênio do ar e adubam a terra.' },
+  { id: 'azaleia', nome: 'Azaleia', min: 6, porte: 'm', desb: 20, nota: 1, cor: '#f2649e', prefere: 'inverno', ico: 'arbusto',
+    texto: 'Floresce no fim do inverno e cobre o arbusto inteiro de flores. Muito plantada nos jardins do sul do Brasil.' },
+  { id: 'equinacea', nome: 'Equinácea', min: 5, porte: 'm', desb: 22, nota: 4, cor: '#c86aa8', prefere: 'verao', melifera: true, ico: 'raios', centro: '#c8622a',
+    texto: 'O nome vem do grego echinos, ouriço, por causa do miolo espetado. As pétalas caem para baixo como uma saia.' },
+  { id: 'rudbequia', nome: 'Rudbéquia', min: 5, porte: 'm', desb: 24, nota: 2, cor: '#f6c21f', prefere: 'verao', melifera: true, ico: 'raios', centro: '#3a2414',
+    texto: 'As pétalas têm um alvo em ultravioleta que nós não enxergamos, mas as abelhas sim: ele mostra o caminho do néctar.' },
+  { id: 'amanita', nome: 'Amanita', min: 4, porte: 'p', desb: 26, nota: 7, cor: '#d8312a', prefere: 'outono', semFlor: true, ico: 'cogumelo',
+    texto: 'O cogumelo vermelho de bolinhas dos contos de fada. É bonito, mas venenoso: só para olhar.' },
+  { id: 'cacto', nome: 'Cacto', min: 7, porte: 'm', desb: 28, nota: 9, cor: '#f2609a', prefere: 'verao', resisteSeca: true, ico: 'cacto',
+    texto: 'Guarda água no caule e trocou as folhas por espinhos para perder menos água. A seca não o assusta.' },
+  { id: 'lotus', nome: 'Lótus', min: 7, porte: 'm', desb: 30, nota: 11, cor: '#f4a0c0', prefere: 'verao', agua: true, sensivel: true, ico: 'lotus',
+    texto: 'Só nasce na água. As folhas repelem água e sujeira: as gotas rolam e levam a poeira junto, o chamado efeito lótus.' },
+  { id: 'jacaranda', nome: 'Jacarandá', min: 12, porte: 'a', desb: 34, nota: 12, cor: '#a58ae0', prefere: 'primavera', arvore: true, ico: 'arvore',
+    texto: 'Árvore sul-americana que, na primavera, pinta ruas inteiras de lilás e forra o chão de flores.' },
+  { id: 'flamboyant', nome: 'Flamboyant', min: 13, porte: 'a', desb: 38, nota: 13, cor: '#e8442a', prefere: 'verao', arvore: true, ico: 'arvore',
+    texto: 'Veio de Madagascar e se espalhou pelos trópicos. No verão a copa fica vermelho-fogo.' },
+  { id: 'florlua', nome: 'Flor-da-lua', min: 8, porte: 'p', desb: 45, nota: 14, cor: '#8fd8ff', prefere: 'inverno', ico: 'raios', centro: '#e8f6ff', fantastica: true,
+    texto: 'Fantástica: só existe neste arquipélago. Brilha azul no escuro, como se guardasse um pedaço do luar.' },
 ];
 const ESP = Object.fromEntries(ESPECIES.map(e => [e.id, e]));
 
@@ -186,7 +225,7 @@ const CRI = Object.fromEntries(CRISTAIS.map(c => [c.id, c]));
 function novoJardim() {
   const agora = Date.now();
   return {
-    v: 2, hem: 'sul', adubo: 0, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
+    v: 3, hem: 'sul', adubo: 0, sementes: [], fenos: {}, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
     cristais: {}, visitantes: { koi: true }, dicas: {}, som: true, musica: true, proxGeodo: 200,
     plantas: [
       { e: 'cerejeira', x: -2.5, z: -2.3, g: 1, a: 1, s: 1234567, f: true },
@@ -948,7 +987,7 @@ function mMargarida(r, v) {
     f.add(GEO.petala, (lx, ly, lz) => grad(petB, pet, lz * 0.8), M(Math.sin(a) * 0.045, 0, Math.cos(a) * 0.045, -0.2 + (i % 2) * 0.1, a, 0, 0.034, 0.009, 0.076));
   }
   f.add(GEO.esfera, (lx, ly) => grad('#e0900f', '#f8d23c', ly * 0.5 + 0.5), M(0, 0.012, 0, 0, 0, 0, 0.068, 0.04, 0.068));
-  return { planta: k.build(), flor: f.build(), florPos: topo, inclina: -0.2, hitR: 0.28, hitY: 0.42 };
+  return { planta: k.build(), flor: f.build(), florPos: topo, inclina: -0.2, hitR: 0.28, hitY: 0.42, corFlor: pet };
 }
 function mTulipa(r, v) {
   const [cb, ct] = CORES_TULIPA[v % 5];
@@ -962,7 +1001,7 @@ function mTulipa(r, v) {
     const a = i / 6 * TAU, dentro = i % 2;
     f.add(GEO.petala, (lx, ly, lz) => grad(cb, ct, lz * 0.55), M(Math.sin(a) * 0.016, -0.01, Math.cos(a) * 0.016, -1.3 + (dentro ? 0.15 : 0), a, 0, dentro ? 0.05 : 0.058, 0.028, 0.082));
   }
-  return { planta: k.build(), flor: f.build(), florPos: topo, inclina: 0, hitR: 0.26, hitY: 0.38 };
+  return { planta: k.build(), flor: f.build(), florPos: topo, inclina: 0, hitR: 0.26, hitY: 0.38, corFlor: cb };
 }
 function mDente(r) {
   const alt = 0.5 + r() * 0.1, topo = V(0.015, alt, 0);
@@ -1051,7 +1090,7 @@ function mHortensia(r, v) {
       f.add(GEO.esferaP, grad(ca, cb, hash2(i, b * 7 + v)), MB(p, z, d, 0.045, 0.016, 0.045));
     }
   }
-  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, hitR: 0.42, hitY: 0.4 };
+  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, hitR: 0.42, hitY: 0.4, corFlor: ca };
 }
 function mGirassol(r) {
   const alt = 1.45 + r() * 0.25, meio = V(0.03, alt * 0.55, 0), topo = V(0.02, alt, 0.03);
@@ -1100,7 +1139,7 @@ function mVitoria(r) {
   f.add(GEO.esferaP, '#f2c43a', M(0, 0.04, 0, 0, 0, 0, 0.032));
   return { planta: k.build(), flor: f.build(), florPos: V(0, 0.03, 0), inclina: 0, hitR: 0.5, hitY: 0.1 };
 }
-function mArvore(r, ipe) {
+function mArvore(r, ipe, coresArv) {
   const k = new Kit(), f = new Kit();
   const alt = ipe ? 2.1 : 1.55, cT = ipe ? '#4f3b2d' : '#5e3f36', topo = V(0.06, alt, 0.03);
   tronco(k, V(), topo, ipe ? 0.12 : 0.16, ipe ? 0.07 : 0.1, cT, 7);
@@ -1114,7 +1153,7 @@ function mArvore(r, ipe) {
     pontas.push(fim);
   }
   const P = topo.clone().add(V(0, 0.3, 0));
-  const cores = ipe ? ['#f4c20f', '#ffd84a', '#eea70b', '#ffe27a'] : ['#f6b3c9', '#f9c9da', '#ec9aba', '#fbd7e4'];
+  const cores = coresArv || (ipe ? ['#f4c20f', '#ffd84a', '#eea70b', '#ffe27a'] : ['#f6b3c9', '#f9c9da', '#ec9aba', '#fbd7e4']);
   const blobs = pontas.map(p => p.clone().add(V((r() - 0.5) * 0.2, 0.1 + r() * 0.15, (r() - 0.5) * 0.2)));
   blobs.push(topo.clone().add(V(0, 0.75, 0)), topo.clone().add(V(0.25, 0.5, -0.2)));
   if (!ipe) pontas.forEach(p => blobs.push(p.clone().add(V((r() - 0.5) * 0.5, -0.1, (r() - 0.5) * 0.5))));
@@ -1126,7 +1165,138 @@ function mArvore(r, ipe) {
       return C;
     }, M(q.x, q.y, q.z, r(), r() * 3, r(), s, s * 0.86, s), true);
   });
-  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, arvore: true, hitR: 1.1, hitY: 2.0 };
+  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, arvore: true, hitR: 1.1, hitY: 2.0, corFlor: cores[0] };
+}
+
+/* ---------- Construtores das espécies novas (Fase 3) ---------- */
+// Flor de raios (margarida, gérbera, cosmos...)
+const mRaios = o => r => {
+  const alt = o.alt + r() * 0.1, topo = V(0.02, alt, 0.01);
+  const k = new Kit(), f = new Kit();
+  tronco(k, V(), topo, 0.02, 0.014, '#5b973a', 5);
+  for (let i = 0; i < 5; i++) k.add(GEO.petala, verde('#4a8a33', '#8cc664'), M(0, 0.02, 0, -0.3 - r() * 0.35, i / 5 * TAU + r(), 0, 0.05, 0.012, 0.1));
+  for (let i = 0; i < o.n; i++) {
+    const a = i / o.n * TAU;
+    f.add(GEO.petala, (lx, ly, lz) => grad(o.petB, o.pet, lz * 0.8), M(Math.sin(a) * o.raio, 0, Math.cos(a) * o.raio, (o.caida ?? -0.2) + (i % 2) * 0.1, a, 0, o.larg, 0.009, o.comp));
+  }
+  f.add(GEO.esfera, (lx, ly) => grad(o.cen[0], o.cen[1], ly * 0.5 + 0.5), M(0, 0.012, 0, 0, 0, 0, o.cenR, o.cenH, o.cenR));
+  return { planta: k.build(), flor: f.build(), florPos: topo, inclina: -0.2, hitR: 0.28, hitY: alt * 0.72, corFlor: o.pet, emissivo: o.emissivo };
+};
+// Flor em taça (lírio, açafrão)
+const mTaca = o => r => {
+  const alt = o.alt + r() * 0.08, topo = V(0.01, alt, 0);
+  const k = new Kit(), f = new Kit();
+  tronco(k, V(), topo, 0.016, 0.012, '#5a963c', 5);
+  for (let i = 0; i < o.folhas; i++) k.add(GEO.petala, verde('#447f33', '#86bf5d'), M(0, 0.01, 0, -1.15 - r() * 0.25, i / o.folhas * TAU + r(), 0, o.folhaL, 0.012, alt * 0.38));
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TAU, dentro = i % 2;
+    f.add(GEO.petala, (lx, ly, lz) => grad(o.cb, o.ct, lz * 0.55), M(Math.sin(a) * 0.016, -0.01, Math.cos(a) * 0.016, -1.3 + o.abre + (dentro ? 0.15 : 0), a, 0, o.larg, o.esp, o.comp));
+  }
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; tronco(f, V(), V(Math.sin(a) * 0.02, 0.05, Math.cos(a) * 0.02), 0.003, 0.003, o.estame, 3); f.add(GEO.esferaP, o.estame, M(Math.sin(a) * 0.02, 0.052, Math.cos(a) * 0.02, 0, 0, 0, 0.008)); }
+  return { planta: k.build(), flor: f.build(), florPos: topo, inclina: 0, hitR: 0.26, hitY: alt * 0.78, corFlor: o.ct };
+};
+// Espigas (sálvia, tremoço)
+const mEspiga = o => r => {
+  const k = new Kit(), f = new Kit(), P = V(0, 0.3, 0);
+  for (let i = 0; i < 12; i++) k.add(GEO.petala, verde(o.folha[0], o.folha[1]), M((r() - 0.5) * 0.1, 0.02, (r() - 0.5) * 0.1, -0.7 - r() * 0.5, r() * TAU, 0, 0.03, 0.008, 0.09));
+  for (let i = 0; i < o.n; i++) {
+    const a = r() * TAU, t = 0.05 + r() * 0.3, L = o.alt + r() * 0.15;
+    const dir = V(Math.sin(a) * Math.sin(t), Math.cos(t), Math.cos(a) * Math.sin(t)), topo = dir.clone().multiplyScalar(L);
+    tronco(k, V(0, 0.02, 0), topo, 0.009, 0.006, o.folha[0], 4);
+    for (let j = 0; j < o.contas; j++) {
+      const p = topo.clone().addScaledVector(dir, j * o.passo - 0.02).sub(P), sz = o.tam * (1 - j / o.contas * 0.55);
+      f.add(GEO.esferaP, grad(o.cores[0], o.cores[1], j / (o.contas - 1)), M(p.x, p.y, p.z, 0, 0, 0, sz, sz * 1.25, sz));
+    }
+  }
+  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, hitR: 0.34, hitY: 0.36, corFlor: o.cores[0] };
+};
+function mAzaleia(r) {
+  const k = new Kit(), f = new Kit(), P = V(0, 0.32, 0);
+  tronco(k, V(), V(0, 0.18, 0), 0.025, 0.02, '#6a4a32', 5);
+  const blobs = [V(0, 0.32, 0), V(0.17, 0.24, 0.05), V(-0.15, 0.24, 0.08), V(0.02, 0.24, -0.16), V(0.05, 0.42, 0.06)];
+  blobs.forEach((b, i) => k.add(GEO.icosa1, pedraCor('#2f6a32', 0.25), M(b.x, b.y, b.z, r(), r() * 3, 0, 0.17, 0.13, 0.17), true));
+  for (let i = 0; i < 46; i++) {
+    const b = blobs[i % blobs.length], y = r() * 0.9 + 0.1, th = r() * TAU, rr = Math.sqrt(1 - y * y);
+    const d = V(Math.cos(th) * rr, y, Math.sin(th) * rr), p = b.clone().add(V(d.x * 0.17, d.y * 0.13, d.z * 0.17)).sub(P);
+    f.add(GEO.esferaP, grad('#e0457f', '#f8a9c8', r()), MB(p, V().crossVectors(d, V(0.3, 0.1, 1)).normalize(), d, 0.05, 0.016, 0.05));
+  }
+  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, hitR: 0.38, hitY: 0.3, corFlor: '#e0457f' };
+}
+function mAmanita(r) {
+  const k = new Kit(), f = new Kit(), P = V(0, 0.1, 0);
+  const cap = new THREE.SphereGeometry(1, 12, 6, 0, TAU, 0, Math.PI / 2), disco = new THREE.CircleGeometry(1, 12);
+  const n = 1 + (r() * 2 | 0);
+  for (let i = 0; i < n; i++) {
+    const a = r() * TAU, rr = i === 0 ? 0 : 0.1, h = i === 0 ? 0.3 : 0.16;
+    const base = V(Math.sin(a) * rr, 0, Math.cos(a) * rr), topo = base.clone().add(V(0, h, 0));
+    tronco(k, base, topo, 0.03, 0.02, '#f2ece0', 6);
+    const c = 0.07 + h * 0.25, p = topo.clone().sub(P);
+    f.add(cap, (lx, ly) => grad('#b8221c', '#e8442e', ly), M(p.x, p.y - 0.005, p.z, 0, 0, 0, c, c * 0.7, c));
+    f.add(disco, '#efe6d2', M(p.x, p.y - 0.004, p.z, Math.PI / 2, 0, 0, c * 0.96));
+    for (let j = 0; j < 9; j++) {
+      const y = 0.25 + r() * 0.7, th = r() * TAU, q = Math.sqrt(1 - y * y);
+      f.add(GEO.esferaP, '#fbf8ef', M(p.x + Math.cos(th) * q * c, p.y - 0.005 + y * c * 0.7, p.z + Math.sin(th) * q * c, 0, 0, 0, 0.012, 0.006, 0.012));
+    }
+  }
+  cap.dispose(); disco.dispose();
+  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, hitR: 0.24, hitY: 0.18, corFlor: '#e8442e' };
+}
+function mLotus(r) {
+  const k = new Kit(), f = new Kit();
+  const folha = new THREE.CylinderGeometry(0.3, 0.3, 0.012, 22);
+  k.add(folha, (lx, ly, lz) => grad('#3f8a3a', '#7cbf58', Math.hypot(lx, lz) / 0.3), M(0.18, 0, -0.1));
+  k.add(folha, (lx, ly, lz) => grad('#3f8a3a', '#7cbf58', Math.hypot(lx, lz) / 0.3), M(-0.22, 0, 0.16, 0, 0, 0, 0.7, 1, 0.7));
+  folha.dispose();
+  tronco(k, V(), V(0.01, 0.2, 0), 0.012, 0.01, '#5a8f3c', 5);
+  for (let c = 0; c < 3; c++) for (let i = 0; i < 8; i++) {
+    const a = (i + c * 0.5) / 8 * TAU;
+    f.add(GEO.petala, (lx, ly, lz) => grad('#fbeef2', c === 2 ? '#f6c2d6' : '#ef86ad', lz * 0.6), M(Math.sin(a) * 0.02, 0.005 + c * 0.012, Math.cos(a) * 0.02, -0.55 - c * 0.35, a, 0, 0.04, 0.018, 0.09 - c * 0.014));
+  }
+  f.add(new THREE.CylinderGeometry(0.03, 0.022, 0.03, 12), '#e9c84a', M(0, 0.04, 0));
+  return { planta: k.build(), flor: f.build(), florPos: V(0.01, 0.2, 0), inclina: 0, hitR: 0.45, hitY: 0.15, corFlor: '#ef86ad' };
+}
+function mCacto(r) {
+  const k = new Kit(), f = new Kit(), alt = 0.62 + r() * 0.12, topo = V(0, alt, 0);
+  const col = new THREE.CylinderGeometry(0.085, 0.095, alt, 12, 4);
+  const listra = (lx, ly, lz) => { const a = Math.atan2(lz, lx); return C.copy(lin('#3f8a4a')).multiplyScalar(0.82 + 0.25 * Math.abs(Math.cos(a * 6))); };
+  k.add(col, listra, M(0, alt / 2, 0)); col.dispose();
+  k.add(GEO.esfera, '#4d9a55', M(0, alt, 0, 0, 0, 0, 0.085, 0.05, 0.085));
+  [[1, 0.32, 0.2], [-1, 0.42, 0.16]].forEach(([l, h, L]) => {
+    const a = V(0.07 * l, alt * h, 0), b = V(0.07 * l + 0.12 * l, alt * h, 0), c = b.clone().add(V(0, L, 0));
+    tronco(k, a, b, 0.045, 0.045, '#3f8a4a', 8); tronco(k, b, c, 0.045, 0.04, '#3f8a4a', 8);
+    k.add(GEO.esfera, '#4d9a55', M(c.x, c.y, c.z, 0, 0, 0, 0.04, 0.025, 0.04));
+  });
+  for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; f.add(GEO.petala, (lx, ly, lz) => grad('#e0457f', '#f9a0c4', lz * 0.7), M(Math.sin(a) * 0.012, 0.01, Math.cos(a) * 0.012, -0.9, a, 0, 0.03, 0.01, 0.06)); }
+  f.add(GEO.esferaP, '#f7d35a', M(0, 0.022, 0, 0, 0, 0, 0.014));
+  return { planta: k.build(), flor: f.build(), florPos: topo.clone().add(V(0, 0.04, 0)), inclina: 0, hitR: 0.3, hitY: alt * 0.55, corFlor: '#e0457f' };
+}
+function mSuculenta(r) {
+  const k = new Kit(), f = new Kit();
+  for (let i = 0; i < 22; i++) {
+    const a = i * 2.39996, t = i / 22, s = 0.5 + 0.5 * (1 - t);
+    k.add(GEO.petala, (lx, ly, lz) => grad('#5f9a8a', '#b4d6c4', lz * 0.7).lerp(lin('#e8a0a8'), Math.max(0, lz - 0.85) * 2), M(Math.sin(a) * 0.01, 0.02 + t * 0.05, Math.cos(a) * 0.01, -0.25 - t * 0.9, a, 0, 0.05 * s, 0.025 * s, 0.13 * s));
+  }
+  const P = V(0.04, 0.32, 0);
+  tronco(f, V(-0.04, -0.28, 0), V(0, 0, 0), 0.008, 0.006, '#c07a5a', 4);
+  for (let i = 0; i < 5; i++) f.add(GEO.esferaP, grad('#f08a3a', '#f9c27a', i / 4), M(0.004 * i, -0.02 - i * 0.035, 0.012 * (i % 2 ? 1 : -1), 0, 0, 0, 0.018, 0.024, 0.018));
+  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, hitR: 0.24, hitY: 0.14, corFlor: '#f08a3a' };
+}
+function mMorango(r) {
+  const k = new Kit(), f = new Kit(), P = V(0, 0.16, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TAU + r() * 0.4, L = 0.14 + r() * 0.05, p = V(Math.sin(a) * L, 0.12 + r() * 0.05, Math.cos(a) * L);
+    tronco(k, V(0, 0.01, 0), p, 0.006, 0.005, '#5a8f3c', 3);
+    for (let j = -1; j <= 1; j++) k.add(GEO.petala, verde('#3d7f33', '#6fb24c'), M(p.x, p.y, p.z, -0.3, a + j * 0.7, 0, 0.045, 0.01, 0.075));
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * TAU + 0.4, q = V(Math.sin(a) * 0.12, -0.02, Math.cos(a) * 0.12);
+    for (let j = 0; j < 5; j++) { const b = j / 5 * TAU; f.add(GEO.petala, '#fbfaf3', M(q.x + Math.sin(b) * 0.01, q.y + 0.03, q.z + Math.cos(b) * 0.01, -1.2, b, 0, 0.022, 0.006, 0.03)); }
+    f.add(GEO.esferaP, '#f2c43a', M(q.x, q.y + 0.034, q.z, 0, 0, 0, 0.009));
+    const m = V(Math.sin(a + 1) * 0.16, -0.1, Math.cos(a + 1) * 0.16);
+    f.add(GEO.esfera, (lx, ly) => grad('#b8141e', '#ec3a3a', ly * 0.5 + 0.5), M(m.x, m.y, m.z, 0, 0, 0, 0.032, 0.042, 0.032));
+    f.add(GEO.petala, '#4f8f35', M(m.x, m.y + 0.04, m.z, -1.4, 0, 0, 0.03, 0.006, 0.03));
+  }
+  return { planta: k.build(), flor: f.build(), florPos: P, inclina: 0, hitR: 0.26, hitY: 0.12, corFlor: '#fbfaf3' };
 }
 const GEO_BROTO = (() => {
   const k = new Kit();
@@ -1140,6 +1310,20 @@ const VARIANTES = { margarida: 2, tulipa: 5, hortensia: 3, cogumelo: 2 };
 const CONSTRUTOR = {
   margarida: mMargarida, tulipa: mTulipa, dente: mDente, lavanda: mLavanda, cogumelo: mCogumelo, samambaia: mSamambaia,
   hortensia: mHortensia, girassol: mGirassol, vitoria: mVitoria, cerejeira: r => mArvore(r, false), ipe: r => mArvore(r, true),
+  camomila: mRaios({ pet: '#fbfaf2', petB: '#efe9cf', cen: ['#e8a80f', '#f8d43c'], n: 13, alt: 0.4, raio: 0.035, larg: 0.024, comp: 0.05, cenR: 0.05, cenH: 0.05 }),
+  cosmos: mRaios({ pet: '#ee8ec0', petB: '#d9609a', cen: ['#e0900f', '#f6c63a'], n: 8, alt: 0.62, raio: 0.03, larg: 0.05, comp: 0.085, cenR: 0.04, cenH: 0.03 }),
+  zinia: mRaios({ pet: '#f2683a', petB: '#d8452a', cen: ['#8a5a1a', '#e0b23a'], n: 18, alt: 0.5, raio: 0.035, larg: 0.035, comp: 0.07, cenR: 0.05, cenH: 0.035, caida: -0.35 }),
+  gerbera: mRaios({ pet: '#e8344a', petB: '#c21f36', cen: ['#2a1a0c', '#5a3a1a'], n: 22, alt: 0.5, raio: 0.045, larg: 0.026, comp: 0.095, cenR: 0.055, cenH: 0.025 }),
+  equinacea: mRaios({ pet: '#c86aa8', petB: '#a84a88', cen: ['#8a3a14', '#e0702a'], n: 14, alt: 0.72, raio: 0.04, larg: 0.03, comp: 0.1, cenR: 0.055, cenH: 0.065, caida: 0.55 }),
+  rudbequia: mRaios({ pet: '#f6c21f', petB: '#e09a10', cen: ['#1e120a', '#4a2e18'], n: 14, alt: 0.62, raio: 0.04, larg: 0.03, comp: 0.09, cenR: 0.05, cenH: 0.045, caida: 0.15 }),
+  florlua: mRaios({ pet: '#8fd8ff', petB: '#4a8ae8', cen: ['#bfe6ff', '#ffffff'], n: 10, alt: 0.55, raio: 0.035, larg: 0.035, comp: 0.1, cenR: 0.04, cenH: 0.04, emissivo: '#7fd0ff' }),
+  lirio: mTaca({ cb: '#e0641a', ct: '#f9a048', alt: 0.62, folhas: 5, folhaL: 0.04, abre: 0.95, larg: 0.04, esp: 0.012, comp: 0.12, estame: '#a8401a' }),
+  acafrao: mTaca({ cb: '#6a40b0', ct: '#b89ae8', alt: 0.18, folhas: 6, folhaL: 0.014, abre: 0.35, larg: 0.035, esp: 0.02, comp: 0.07, estame: '#e02a1a' }),
+  salvia: mEspiga({ cores: ['#c81e1e', '#f04a3a'], folha: ['#3f7d2e', '#77b252'], n: 6, alt: 0.42, contas: 9, passo: 0.024, tam: 0.024 }),
+  tremoco: mEspiga({ cores: ['#4a5ad0', '#d8dcff'], folha: ['#4a8a3a', '#8cc664'], n: 5, alt: 0.55, contas: 12, passo: 0.022, tam: 0.026 }),
+  azaleia: mAzaleia, amanita: mAmanita, lotus: mLotus, cacto: mCacto, suculenta: mSuculenta, morango: mMorango,
+  jacaranda: r => mArvore(r, true, ['#a58ae0', '#bca6ee', '#8f70d0', '#cdb8f5']),
+  flamboyant: r => mArvore(r, true, ['#e8442a', '#f26a3a', '#c8301e', '#ff8a4a']),
 };
 const matsBrilho = [];
 function matEmissivo(hex) {
@@ -1554,21 +1738,29 @@ const matGota = new THREE.SpriteMaterial({ map: texGota, depthTest: false, trans
 class Planta {
   constructor(d) {
     this.d = d; this.e = ESP[d.e]; this.m = modeloPlanta(d.e, d.s); this.vivo = true;
+    this.corBase = (this.m.corFlor || this.e.cor).toLowerCase();
+    this.gen = temGenetica(this.e) ? (d.gen || (d.gen = genomaSelvagem(this.corBase, aleat(d.s * 7 + 17)))) : null;
+    this.fen = this.gen ? fenotipo(this.gen) : null;
+    this.T = TAM * (this.fen ? this.fen.tam : 1);
     const G = this.G = new THREE.Group();
     G.position.set(d.x, this.e.agua ? NIVEL + 0.006 : hTerreno(d.x, d.z) - 0.01, d.z);
     G.rotation.y = (d.s % 997) / 997 * TAU;
-    this.base = new THREE.Group(); this.base.scale.setScalar(TAM); G.add(this.base);
+    this.base = new THREE.Group(); this.base.scale.setScalar(this.T); G.add(this.base);
     this.broto = new THREE.Mesh(GEO_BROTO, MAT.veg); this.broto.castShadow = true;
     this.planta = new THREE.Mesh(this.m.planta, MAT.veg); this.planta.castShadow = true; this.planta.receiveShadow = true;
     this.flor = new THREE.Mesh(this.m.flor, d.e === 'cerejeira' && estacao === 'outono' ? MAT_OUTONO : this.m.matFlor || MAT.veg); this.flor.castShadow = true;
     this.flor.rotation.order = 'YXZ'; this.flor.rotation.x = this.m.inclina;
+    if (this.fen) {
+      if (this.fen.cor !== this.corBase || this.fen.brilha) this.flor.material = matRecolor(this.corBase, this.fen.cor, this.fen.brilha);
+      if (this.fen.dobrada) { const d2 = new THREE.Mesh(this.m.flor, this.flor.material); d2.scale.setScalar(0.74); d2.rotation.y = 0.35; d2.position.y = 0.012; this.flor.add(d2); }
+    }
     this.base.add(this.broto, this.planta, this.flor);
     if (!this.e.agua) {
       this.monte = new THREE.Mesh(GEO_MONTE, MAT.monte); this.monte.rotation.x = -Math.PI / 2; this.monte.position.y = 0.025; this.monte.receiveShadow = true;
       G.add(this.monte);
     }
     this.hit = new THREE.Mesh(GEO.hit, MAT.hit);
-    this.hit.scale.setScalar(this.m.hitR * TAM); this.hit.position.y = this.m.hitY * TAM;
+    this.hit.scale.setScalar(this.m.hitR * this.T); this.hit.position.y = this.m.hitY * this.T;
     this.hit.userData = { tipo: 'planta', obj: this };
     G.add(this.hit);
     scene.add(G); G.updateMatrixWorld(true);
@@ -1599,13 +1791,13 @@ class Planta {
     if (chuva > 0.35) d.a = Math.min(1, d.a + dt * 0.12 * chuva);
     if (this.e.agua) d.a = 1;
     const h0 = d.h ?? 1;
-    d.h = passoSaude({ a: d.a, h: h0 }, dt, { clima, sensivel: !!this.e.sensivel, protegida: protegida(this) });
+    d.h = passoSaude({ a: d.a, h: h0 }, dt, { clima: this.e.resisteSeca && clima === 'seca' ? 'sol' : clima, sensivel: !!this.e.sensivel, protegida: protegida(this) });
     if (d.h <= 0) { secou(this); return; }
-    let sx = TAM, sy = TAM;
+    let sx = this.T, sy = this.T;
     if (this.pulo > 0) {
       this.pulo = Math.max(0, this.pulo - dt * 1.4);
       const w = Math.sin((1 - this.pulo) * 20) * 0.1 * this.pulo;
-      sy = TAM * (1 + w); sx = TAM * (1 - w * 0.6);
+      sy = this.T * (1 + w); sx = this.T * (1 - w * 0.6);
     }
     const murcha = 1 - suave(d.h / 0.6);
     this.base.scale.set(sx, sy * (1 - murcha * 0.18), sx);
@@ -1624,20 +1816,21 @@ class Planta {
       emite(SN, { x, y: c.y + rnd(-0.3, 0.5), z, vx: rnd(-0.2, 0.2), vy: -0.15, vz: rnd(-0.2, 0.2), grav: 0.25, arrasto: 1.2, onda: 0.9 * vento, vida: 7, tam: 0.075,
         cor: lin(d.e === 'ipe' ? escolhe(['#ffd84a', '#f4c20f']) : estacao === 'outono' ? escolhe(['#d9822b', '#c4502a', '#e0a23a']) : escolhe(['#f9c9da', '#f6b3c9', '#ffffff'])), piso: hTerreno(x, z) + 0.03, sai: 0.25 });
     }
-    if (this.m.emissivo && noite > 0.5 && d.g > 0.75 && Math.random() < dt * 0.9) {
+    const luz = this.m.emissivo || (this.fen && this.fen.brilha && this.fen.cor);
+    if (luz && noite > 0.5 && d.g > 0.75 && Math.random() < dt * 0.9) {
       const c = this.cabeca(_pv);
-      emite(SA, { x: c.x + rnd(-0.15, 0.15), y: c.y + 0.1, z: c.z + rnd(-0.15, 0.15), vy: 0.12, onda: 0.2, arrasto: 0.3, vida: 3, tam: 0.05, cor: lin(this.m.emissivo), forca: 3, pisca: 4 });
+      emite(SA, { x: c.x + rnd(-0.15, 0.15), y: c.y + 0.1, z: c.z + rnd(-0.15, 0.15), vy: 0.12, onda: 0.2, arrasto: 0.3, vida: 3, tam: 0.05, cor: lin(luz), forca: 3, pisca: 4 });
     }
     if (ferramenta === 'regar' && d.a < 0.3 && (d.g < 1 || secura > 0.3)) {
       if (!this.gota) { this.gota = new THREE.Sprite(matGota); this.gota.scale.setScalar(0.3); this.G.add(this.gota); }
       this.gota.visible = true;
-      this.gota.position.y = (this.m.hitY * 2 * this.sp + 0.25) * TAM + Math.sin(t * 3 + this.fase) * 0.04;
+      this.gota.position.y = (this.m.hitY * 2 * this.sp + 0.25) * this.T + Math.sin(t * 3 + this.fase) * 0.04;
     } else if (this.gota) this.gota.visible = false;
   }
   // Planta seca: fica marrom e caída até virar adubo
   pintaSeca() {
-    this.planta.material = MAT_SECA; this.flor.material = MAT_SECA;
-    this.base.rotation.set(0.5, 0, 0.15); this.base.scale.set(TAM, TAM * 0.75, TAM);
+    this.planta.material = MAT_SECA; this.flor.traverse(o => { o.material = MAT_SECA; });
+    this.base.rotation.set(0.5, 0, 0.15); this.base.scale.set(this.T, this.T * 0.75, this.T);
     if (this.gota) this.gota.visible = false;
   }
   atualizaSeca() { if (this.planta.material !== MAT_SECA) this.pintaSeca(); }
@@ -1646,6 +1839,52 @@ class Planta {
 const MAT_OUTONO = MAT.veg.clone(); MAT_OUTONO.color = lin('#ffa04a').clone();
 const MAT_SECA = new THREE.MeshStandardMaterial({ color: lin('#8a6a45'), roughness: 0.95, side: THREE.DoubleSide });
 const _pv = V();
+function temGenetica(e) { return !e.semFlor && e.id !== 'dente'; }
+// Material que troca a cor das pétalas pela cor herdada, mantendo luz e sombra do modelo
+const _recolor = new Map();
+function matRecolor(base, alvo, brilha) {
+  const k = base + alvo + brilha;
+  let m = _recolor.get(k);
+  if (m) return m;
+  m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.9 });
+  if (brilha) { m.emissive = lin(alvo).clone(); m.emissiveIntensity = 0.4; matsBrilho.push(m); }
+  const uB = { value: lin(base).clone() }, uA = { value: lin(alvo).clone() };
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uBase = uB; sh.uniforms.uAlvo = uA;
+    sh.fragmentShader = 'uniform vec3 uBase; uniform vec3 uAlvo;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 vc = diffuseColor.rgb;
+        float w = 1.0 - smoothstep(0.12, 0.3, distance(normalize(vc + 0.02), normalize(uBase + 0.02)));
+        float lb = dot(uBase, vec3(0.3, 0.59, 0.11)) + 0.01, lv = dot(vc, vec3(0.3, 0.59, 0.11));
+        diffuseColor.rgb = mix(vc, min(uAlvo * (lv / lb), vec3(1.2)), w); }`);
+  };
+  m.customProgramCacheKey = () => 'recolor';
+  _recolor.set(k, m);
+  return m;
+}
+// Polinização: o bicho leva o pólen da última flor e às vezes cruza com a próxima da mesma espécie
+let ultAvisoPol = -99, polenMao = null;
+const LIMITE_SEMENTES = 30;
+function novaSemente(mae, genPai) {
+  const g = cruza(mae.gen, genPai, Math.random), sem = { e: mae.d.e, g, base: mae.corBase };
+  dados.sementes.push(sem);
+  explode(mae.cabeca(V()), ['#fff3a0', '#ffd84a', '#ffffff'], 10, { vel: 0.4, vida: 1, tam: 0.06, grav: -0.2, forca: 2.5 });
+  if (!$('bandeja').hidden && ferramenta === 'semear') abreBandeja('semear');
+  salvar();
+  return sem;
+}
+function poliniza(b, p) {
+  if (!p || !p.gen || p.d.m || p.d.g < 1) return;
+  const pol = b.polen;
+  b.polen = { e: p.d.e, gen: p.gen, p };
+  if (!pol || pol.e !== p.d.e || pol.p === p || !pol.p.vivo) return;
+  if (Math.random() > 0.35 || dados.sementes.length >= LIMITE_SEMENTES) return;
+  const sem = novaSemente(p, pol.gen);
+  if (comecou && U.tempo.value - ultAvisoPol > 25) {
+    ultAvisoPol = U.tempo.value;
+    const v = VIS[b.sub] || VIS[b.tipo];
+    aviso('Polinização', (v ? v.nome : 'Um bicho') + ' cruzou ' + p.e.nome.toLowerCase() + ' · semente nova', iconeEspecie(p.d.e, fenotipo(sem.g).cor));
+  }
+}
 function taxaCresc(p) { return VEL_CRESC * fatorEstacao(p.e.prefere, estacao) * (p.d.ad ? 2 : 1) / (p.e.min * 60); }
 function protegida(p) {
   if (clima !== 'geada') return false;
@@ -1667,6 +1906,14 @@ function viraAdubo(p) {
 }
 function floresceu(p, silencioso) {
   p.d.f = true;
+  if (p.fen) {
+    const k = chaveFenotipo(p.fen), lista = dados.fenos[p.d.e] || (dados.fenos[p.d.e] = []);
+    if (!lista.includes(k)) {
+      lista.push(k);
+      const desc = descreve(p.fen, p.corBase);
+      if (desc && !silencioso) setTimeout(() => aviso('Variedade nova', p.e.nome + ' ' + desc, iconeEspecie(p.d.e, p.fen.cor)), 1500);
+    }
+  }
   dados.floridas++;
   dados.espFlor[p.d.e] = (dados.espFlor[p.d.e] || 0) + 1;
   if (!silencioso) {
@@ -1685,8 +1932,10 @@ function verificaDesbloqueios(silencioso) {
     else setTimeout(() => { aviso('Nova semente', e.nome, iconeEspecie(e.id)); Som.desbloqueio(); if (!$('bandeja').hidden && ferramenta === 'semear') abreBandeja('semear'); }, 1100);
   }
 }
-function criaPlanta(e, x, z, g = 0, a = 0.6) {
-  const p = new Planta({ e, x: +x.toFixed(3), z: +z.toFixed(3), g, a, s: (Math.random() * 1e6) | 0, f: false });
+function criaPlanta(e, x, z, g = 0, a = 0.6, gen) {
+  const d = { e, x: +x.toFixed(3), z: +z.toFixed(3), g, a, s: (Math.random() * 1e6) | 0, f: false };
+  if (gen) d.gen = gen;
+  const p = new Planta(d);
   plantas.push(p);
   return p;
 }
@@ -2116,7 +2365,7 @@ const COMPORTA = {
         const perto = b.flor ? Math.min(1, b.pos.distanceTo(b.alvo)) : 1;
         b.tmp.copy(b.alvo); b.tmp.y += Math.sin(t * 3 + b.fase) * 0.14 * perto; b.tmp.x += Math.sin(t * 1.3 + b.fase) * 0.2 * perto;
         const d = voa(b, b.tmp, 1.2, dt, 2);
-        if (b.flor && d < 0.07) { b.estado = 'pousada'; b.t = rnd(3, 8); }
+        if (b.flor && d < 0.07) { b.estado = 'pousada'; b.t = rnd(3, 8); poliniza(b, b.flor); }
         abre = 0.5 + 0.5 * Math.sin(t * 16 + b.fase);
       }
       asas(b, 0.12 + abre * 1.15);
@@ -2136,7 +2385,7 @@ const COMPORTA = {
         if (b.flor) { if (!b.flor.vivo) { b.flor = null; b.t = 0; } else { b.flor.cabeca(b.alvo); b.alvo.y += 0.07; } }
         b.tmp.copy(b.alvo); b.tmp.y += Math.sin(t * 7 + b.fase) * 0.05;
         const d = voa(b, b.tmp, 1.7, dt, 3);
-        if (b.flor && d < 0.06) { b.estado = 'pousada'; b.t = rnd(1.5, 3.5); }
+        if (b.flor && d < 0.06) { b.estado = 'pousada'; b.t = rnd(1.5, 3.5); poliniza(b, b.flor); }
       }
       asas(b, 0.4 + Math.sin(t * 95 + b.fase) * 0.5);
     },
@@ -2160,7 +2409,7 @@ const COMPORTA = {
         b.flor.cabeca(b.alvo);
         _w.set(b.alvo.x, 0, b.alvo.z); if (_w.lengthSq() < 0.01) _w.set(0, 0, 1); _w.normalize();
         b.alvo.addScaledVector(_w, 0.2); b.alvo.y += 0.03;
-        if (voa(b, b.alvo, 3.4, dt, 4) < 0.05) { b.estado = 'pairando'; b.t = rnd(1.2, 2.2); Som.piu(1.6); }
+        if (voa(b, b.alvo, 3.4, dt, 4) < 0.05) { b.estado = 'pairando'; b.t = rnd(1.2, 2.2); Som.piu(1.6); poliniza(b, b.flor); }
       }
       asas(b, 0.6 + Math.sin(t * 80) * 0.9);
     },
@@ -2716,7 +2965,24 @@ const ICONES_ESP = {
   cerejeira: `<path d="M22 44l1-14-6-6M24 30l7-7" stroke="#5e3f36" stroke-width="3" fill="none" stroke-linecap="round"/>${circulos([[16, 18], [24, 12], [32, 17], [20, 23], [29, 24], [12, 24], [36, 23], [24, 19]], 6.5, ['#f6b3c9', '#f9c9da', '#ec9aba'])}`,
   ipe: `<path d="M23 45V26l-7-8M23 28l8-9M23 26V14" stroke="#4f3b2d" stroke-width="2.6" fill="none" stroke-linecap="round"/>${circulos([[14, 16], [23, 10], [32, 15], [18, 21], [29, 21], [10, 22], [36, 22]], 5.5, ['#f4c20f', '#ffd84a', '#eea70b'])}`,
 };
-function iconeEspecie(id) { return `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONES_ESP[id]}</svg>`; }
+
+function iconeGerado(e, cor) {
+  const c = cor || e.cor, cen = e.centro || '#f2b92a', haste = '<path d="M24 26v19" stroke="#4f8f35" stroke-width="2.5" stroke-linecap="round"/><path d="M24 39c-5-.5-8-3.5-8.5-7 4.5 0 7.5 2.5 8.5 7z" fill="#6aa84a"/>';
+  switch (e.ico) {
+    case 'raios': return haste + pet(24, 17, 12, 2.8, 6.5, 7, c, 'stroke="#0002" stroke-width=".6"') + `<circle cx="24" cy="17" r="4.8" fill="${cen}"/>`;
+    case 'taca': return haste + `<path d="M14 10c1 10 5 16 10 16s9-6 10-16l-5 5-5-9-5 9z" fill="${c}"/><path d="M24 6l-5 9 5 11z" fill="#fff4"/>`;
+    case 'espiga': return '<path d="M24 44V12" stroke="#5a8f3c" stroke-width="2"/>' + Array.from({ length: 8 }, (_, i) => `<ellipse cx="${24 + (i % 2 ? 3 : -3)}" cy="${12 + i * 3.6}" rx="3.2" ry="2.6" fill="${c}"/>`).join('') + '<path d="M24 44c-6-1-9-4-10-8 5 0 8 3 10 8z" fill="#6aa84a"/>';
+    case 'arbusto': return '<ellipse cx="24" cy="32" rx="15" ry="10" fill="#3a7a3a"/>' + [[16, 26], [24, 22], [32, 26], [20, 32], [29, 33], [24, 28]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" fill="${c}" stroke="#0002" stroke-width=".6"/>`).join('');
+    case 'cogumelo': return `<rect x="21" y="24" width="6" height="16" rx="3" fill="#f2ece0"/><path d="M8 26c0-9 7-15 16-15s16 6 16 15z" fill="${c}"/><g fill="#fff"><circle cx="17" cy="19" r="2"/><circle cx="27" cy="16" r="2.3"/><circle cx="33" cy="22" r="1.7"/><circle cx="22" cy="23" r="1.5"/></g>`;
+    case 'lotus': return '<ellipse cx="24" cy="38" rx="17" ry="5" fill="#5a9f44"/>' + `<path d="M24 34c-8 0-12-6-12-12 5 1 9 5 12 12zM24 34c8 0 12-6 12-12-5 1-9 5-12 12z" fill="${c}"/><path d="M24 34c-4-4-5-10-0-18 5 8 4 14 0 18z" fill="${c}" stroke="#fff6" stroke-width="1"/>`;
+    case 'arvore': return '<path d="M22 44V28h4v16z" fill="#6b4a33"/>' + [[16, 22, 9], [30, 20, 10], [23, 14, 9], [24, 25, 8]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="#0002" stroke-width=".6"/>`).join('');
+    case 'cacto': return `<rect x="19" y="14" width="10" height="30" rx="5" fill="#3f8a4a"/><path d="M19 30h-5v-8" stroke="#3f8a4a" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M29 26h5v-6" stroke="#3f8a4a" stroke-width="5" fill="none" stroke-linecap="round"/>` + pet(24, 12, 6, 2.2, 4, 3.5, c);
+    case 'roseta': return pet(24, 34, 9, 4, 9, 6, '#7fb0a0', 'stroke="#4f8a7a" stroke-width=".7"') + `<path d="M30 30q4-10 2-20" stroke="#c07a5a" stroke-width="1.5" fill="none"/>` + [12, 16, 20].map(y => `<circle cx="32" cy="${y}" r="2.2" fill="${c}"/>`).join('');
+    case 'morango': return '<path d="M24 22v8" stroke="#4f8f35" stroke-width="2"/>' + pet(16, 16, 5, 2.6, 3.6, 3.8, c, 'stroke="#d6cfb8" stroke-width=".6"') + '<circle cx="16" cy="16" r="2" fill="#f2c43a"/><path d="M30 26c5 0 7 4 6 8s-4 8-6 8-5-4-6-8 1-8 6-8z" fill="#e0302e"/><path d="M27 26l3 2 3-2-3-1z" fill="#4f8f35"/><path d="M8 40c5-6 12-8 18-6-4 5-11 7-18 6z" fill="#5a9f44"/>';
+  }
+  return '';
+}
+function iconeEspecie(id, cor) { return `<svg viewBox="0 0 48 48" aria-hidden="true">${!cor && ICONES_ESP[id] || iconeGerado(ESP[id], cor)}</svg>`; }
 const ICONES_DEC = {
   aspersor: '<rect x="16" y="40" width="16" height="4" rx="1" fill="#8f928b"/><rect x="22" y="20" width="4" height="21" fill="#4f9f8a"/><circle cx="24" cy="18" r="4" fill="#d6b24a"/><path d="M24 18l-11-4M24 18l11-4" stroke="#c9a23c" stroke-width="2.4" stroke-linecap="round"/><g fill="#7cc4ea"><circle cx="9" cy="12" r="1.8"/><circle cx="39" cy="12" r="1.8"/><circle cx="12" cy="7" r="1.5"/><circle cx="36" cy="7" r="1.5"/></g>',
   pedras: '<ellipse cx="20" cy="33" rx="11" ry="8" fill="#8f928b"/><ellipse cx="20" cy="29" rx="8" ry="3.5" fill="#6f8f4a"/><ellipse cx="33" cy="36" rx="7" ry="5" fill="#a3a69e"/><ellipse cx="29" cy="24" rx="5" ry="4" fill="#7d807a"/>',
@@ -2780,7 +3046,7 @@ function iconeCristal(c) {
    Interface
    ========================================================= */
 let ferramenta = 'mao', comecou = false;
-const sel = { semente: null, decor: null };
+const sel = { semente: null, decor: null, hib: null };
 const avisosGuardados = [];
 function aviso(rotulo, texto, icone) {
   // Na tela de abertura o aviso ficaria escondido atrás dela e se perderia: guarda para depois
@@ -2796,7 +3062,8 @@ function atualizaDica() {
   const el = $('dica');
   if (!comecou) { el.hidden = true; return; }
   let t = '';
-  if (ferramenta === 'semear') t = sel.semente ? 'Toque na grama para plantar ' + ESP[sel.semente].nome.toLowerCase() : 'Escolha uma semente';
+  if (ferramenta === 'semear') t = sel.semente ? 'Toque ' + (ESP[sel.semente].agua ? 'no lago' : 'na grama') + ' para plantar ' + ESP[sel.semente].nome.toLowerCase() + (sel.hib != null ? ' cruzada' : '') : 'Escolha uma semente';
+  else if (polenMao && ferramenta === 'mao') t = 'Pólen de ' + polenMao.p.e.nome.toLowerCase() + ' na mão: toque em outra florida';
   else if (ferramenta === 'regar') t = 'Toque nas plantas para regar. Segure para regar mais';
   else if (ferramenta === 'decorar') t = sel.decor ? 'Toque no chão para colocar' : 'Escolha um item, ou toque num objeto para girar ou tirar';
   else if (!dados.dicas.semeou) t = 'Toque em Semear para plantar';
@@ -2808,21 +3075,31 @@ function atualizaDica() {
 function abreBandeja(tipo) {
   const lista = $('bandejaLista'), rolagem = lista.scrollLeft;
   lista.innerHTML = '';
-  const carta = (icone, nome, extra, ativo, trancada, qtd, acao) => {
+  const carta = (icone, nome, extra, ativo, trancada, qtd, acao, ok = true) => {
     const b = document.createElement('button');
     b.className = 'carta' + (trancada ? ' trancada' : '');
-    b.setAttribute('aria-pressed', String(!!ativo));
+    b.setAttribute('aria-pressed', String(!!ativo && ok));
     b.innerHTML = icone + '<span>' + nome + '</span>' + (extra ? '<small>' + extra + '</small>' : '') + (qtd != null ? '<span class="qtd">' + qtd + '</span>' : '');
     b.onclick = acao; lista.appendChild(b);
   };
   if (tipo === 'semear') {
     $('bandejaTitulo').textContent = 'Sementes';
-    $('bandejaSub').textContent = dados.liberadas.length + ' de ' + ESPECIES.length + ' liberadas';
+    $('bandejaSub').textContent = dados.liberadas.length + ' de ' + ESPECIES.length + ' liberadas' + (dados.sementes.length ? ' · ' + dados.sementes.length + ' cruzadas' : '');
     for (const e of ESPECIES) {
       const lib = dados.liberadas.includes(e.id), falta = e.desb - dados.floridas;
       carta(iconeEspecie(e.id), e.nome, lib ? '' : (falta === 1 ? 'falta 1 flor' : 'faltam ' + falta + ' flores'), sel.semente === e.id, !lib, null, () => {
         if (!lib) { aviso('Ainda trancada', 'Faça mais ' + falta + (falta === 1 ? ' planta florescer' : ' plantas florescerem'), iconeEspecie(e.id)); Som.nao(); return; }
-        sel.semente = sel.semente === e.id ? null : e.id; Som.clique(); abreBandeja('semear'); atualizaDica();
+        sel.hib = null; sel.semente = sel.semente === e.id ? null : e.id; Som.clique(); abreBandeja('semear'); atualizaDica();
+      }, sel.hib == null);
+    }
+    if (dados.sementes.length) {
+      const sep = document.createElement('span'); sep.className = 'bandeja-sep'; lista.appendChild(sep);
+      dados.sementes.forEach((sm, i) => {
+        const e = ESP[sm.e], f = fenotipo(sm.g);
+        carta(iconeEspecie(e.id, f.cor), e.nome, descreve(f, sm.base || e.cor) || 'cruzada', sel.hib === i, false, null, () => {
+          if (sel.hib === i) { sel.hib = null; sel.semente = null; } else { sel.hib = i; sel.semente = e.id; }
+          Som.clique(); abreBandeja('semear'); atualizaDica();
+        });
       });
     }
   } else {
@@ -2929,7 +3206,10 @@ function desenhaCaderno(abrirId) {
     for (const e of ESPECIES) {
       const lib = dados.liberadas.includes(e.id), n = dados.espFlor[e.id] || 0;
       const meta = !lib ? 'Libera quando ' + e.desb + ' flores tiverem aberto (' + Math.min(dados.floridas, e.desb) + '/' + e.desb + ')' : n ? (e.semFlor ? 'Cresceu ' : 'Floresceu ') + n + (n === 1 ? ' vez' : ' vezes') : 'Leva uns ' + String(e.min).replace('.', ',') + ' min com água para ' + (e.semFlor ? 'crescer' : 'florir');
-      h += `<div class="entrada${lib ? '' : ' falta'}"><div class="ico">${iconeEspecie(e.id)}</div><div><h3>${e.nome}</h3><p>${e.texto}</p><div class="meta">${meta}</div></div></div>`;
+      const vars = dados.fenos[e.id] || [];
+      const varH = vars.length ? `<div class="variedades">${vars.map(k => `<i style="background:${k.slice(0, 7)}" title="${k.slice(7).includes('d') ? 'dobrada ' : ''}${k.slice(7).includes('l') ? 'luminosa' : ''}"></i>`).join('')}<span>${vars.length === 1 ? '1 variedade' : vars.length + ' variedades'}</span></div>` : '';
+      const est = e.prefere ? ' · prefere ' + NOME_ESTACAO[e.prefere].toLowerCase() : '';
+      h += `<div class="entrada${lib ? '' : ' falta'}"><div class="ico">${iconeEspecie(e.id)}</div><div><h3>${e.nome}${e.fantastica ? ' <span class="pilula lendaria">Fantástica</span>' : ''}</h3><p>${e.texto}</p><div class="meta">${meta}${lib ? est : ''}</div>${varH}</div></div>`;
     }
   } else if (abaCaderno === 'cristais') {
     h += '<p class="rodape-caderno" style="text-align:left;padding:0 2px 4px">Os cristais brotam da terra de tempos em tempos e depois da chuva. Os significados seguem a tradição popular dos cristais.</p>';
@@ -3117,7 +3397,9 @@ function semearEm(hits) {
   if (plantas.length >= LIMITE_PLANTAS) return falha(p, 'O jardim está cheio. Tire alguma planta no modo Decorar.');
   const erro = checaLugar(p.x, p.z, RAIO_PORTE[e.porte], !!e.agua);
   if (erro) return falha(p, erro);
-  const nova = criaPlanta(e.id, p.x, p.z, 0.02, 0.6);
+  const hib = sel.hib != null ? dados.sementes[sel.hib] : null;
+  const nova = criaPlanta(e.id, p.x, p.z, 0.02, 0.6, hib && hib.g);
+  if (hib) { dados.sementes.splice(sel.hib, 1); sel.hib = null; sel.semente = null; abreBandeja('semear'); }
   nova.pulo = 1;
   explode(V(p.x, p.y + 0.05, p.z), ['#6b4a30', '#8a6a44', '#9fd66a'], 10, { normal: true, vel: 0.6, vida: 0.7, tam: 0.06, grav: 3, forca: 1 });
   Som.plantar();
@@ -3185,8 +3467,23 @@ function tocaPlanta(p) {
         const x = c.x + rnd(-1, 1) * TAM, z = c.z + rnd(-1, 1) * TAM;
         emite(SN, { x, y: c.y + rnd(-0.3, 0.6), z, vx: rnd(-0.3, 0.3), vy: -0.1, vz: rnd(-0.3, 0.3), grav: 0.3, arrasto: 1.2, onda: 1, vida: 6, tam: 0.075, cor: lin(d.e === 'ipe' ? '#ffd84a' : escolhe(['#f9c9da', '#f6b3c9'])), piso: hTerreno(x, z) + 0.03 });
       }
-    } else explode(c, ['#fff3a0', '#ffd84a', p.e.cor], 12, { vel: 0.5, vida: 1.2, tam: 0.07, grav: -0.1, forca: 2.5 });
-    mostraBolha(c.clone().add(V(0, 0.25, 0)), `<h4>${p.e.nome}</h4><p>${p.e.semFlor ? 'Crescida' : 'Florida'}</p>`, 2);
+    } else explode(c, ['#fff3a0', '#ffd84a', p.fen ? p.fen.cor : p.e.cor], 12, { vel: 0.5, vida: 1.2, tam: 0.07, grav: -0.1, forca: 2.5 });
+    if (!p.gen) { mostraBolha(c.clone().add(V(0, 0.25, 0)), `<h4>${p.e.nome}</h4><p>${p.e.semFlor ? 'Crescida' : 'Florida'}</p>`, 2); return; }
+    const podeCruzar = polenMao && polenMao.e === d.e && polenMao.p !== p && polenMao.p.vivo;
+    const desc = descreve(p.fen, p.corBase);
+    const el = mostraBolha(c.clone().add(V(0, 0.25, 0)), `<h4>${p.e.nome}</h4><p>Florida${desc ? ' · ' + desc : ''}</p><div class="bolha-bts">${podeCruzar ? '<button class="bt forte" data-a="cruzar">Polinizar</button>' : ''}<button class="bt" data-a="polen">${polenMao && polenMao.p === p ? 'Pólen na mão' : 'Pegar pólen'}</button></div>`, 5);
+    const bc = el.querySelector('[data-a=cruzar]');
+    if (bc) bc.onclick = () => {
+      fechaBolha();
+      if (dados.sementes.length >= LIMITE_SEMENTES) { aviso('Bolsa de sementes cheia', 'Plante algumas antes de cruzar mais', iconeEspecie(d.e)); Som.nao(); return; }
+      const sem = novaSemente(p, polenMao.gen); polenMao = null; Som.desbloqueio();
+      aviso('Semente nova', p.e.nome + ' cruzada · veja em Semear', iconeEspecie(d.e, fenotipo(sem.g).cor)); atualizaDica();
+    };
+    el.querySelector('[data-a=polen]').onclick = () => {
+      polenMao = { e: d.e, gen: p.gen, p }; fechaBolha(); Som.clique();
+      explode(c, ['#ffe27a', '#ffd84a'], 8, { vel: 0.3, vida: 0.8, tam: 0.05, grav: -0.1, forca: 2.5 });
+      aviso('Pólen na mão', 'Toque em outra ' + p.e.nome.toLowerCase() + ' florida para polinizar', iconeEspecie(d.e, p.fen.cor)); atualizaDica();
+    };
   } else {
     const sede = d.a < 0.02, fraca = (d.h ?? 1) < 0.6, f = fatorEstacao(p.e.prefere, estacao);
     const est = f > 1 ? ' · adora o ' + NOME_ESTACAO[estacao].toLowerCase() : f < 1 ? ' · devagar no ' + NOME_ESTACAO[estacao].toLowerCase() : '';
@@ -3263,7 +3560,8 @@ function rega(p, comSom) {
    Início
    ========================================================= */
 for (const d of dados.plantas) if (ESP[d.e]) { const p = new Planta(d); plantas.push(p); if (d.m) p.pintaSeca(); }
-dados.adubo = dados.adubo || 0; dados.hem = dados.hem || 'sul';
+dados.adubo = dados.adubo || 0; dados.hem = dados.hem || 'sul'; dados.sementes = dados.sementes || []; dados.fenos = dados.fenos || {};
+verificaDesbloqueios(true); // espécies novas de uma versão nova já liberadas pelo progresso
 for (const d of dados.decor || []) if (d.t === 'cristal' ? CRI[d.c] : DEC[d.t]) decors.push(new Decor(d));
 for (const g of dados.geodos || []) geodos.push(new Geodo(g.x, g.z));
 dados.espFlor = dados.espFlor || {}; dados.dicas = dados.dicas || {}; dados.cristais = dados.cristais || {}; dados.visitantes = dados.visitantes || { koi: true };

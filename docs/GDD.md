@@ -132,7 +132,7 @@ src/
 | 0 ✅ | Migração Vite + TS + three.js atual, jogo idêntico, deploy CI, save versionado |
 | 1 ✅ | Visual pintado, água/cachoeiras, céu/nuvens, grama densa, qualidade adaptativa |
 | 2 ✅ | Estações reais, clima com efeito, morte→adubo, regador automático |
-| 3 | Genética e polinização, álbum com fatos reais, 30+ plantas |
+| 3 ✅ | Genética e polinização, álbum com fatos reais, 30+ plantas |
 | 4 | Economia: pétalas, colheita, crafting, receitas, ferramentas |
 | 5 | Arquipélago: 4 primeiros biomas, pontes, restauração de ilhas |
 | 6 | Personagem/criaturas míticas, pesca, contemplar |
@@ -166,4 +166,18 @@ src/
 - **Regador automático**: libera com 4 flores e custa 2 adubos (devolvidos se tirar). Rega tudo num raio de 2 m, inclusive com o jogo fechado.
 - **Ausência gentil**: com o jogo fechado nenhuma planta morre; só cresce mais devagar sem água.
 - **Save v2** com migração (hemisfério, adubo, saúde). Testes: `?estacao=inverno&clima=geada&hora=3`.
+
+### Fase 3: genética, polinização e 30 plantas
+![Variedades de dia e de noite](fase3-variedades.jpg)
+
+- **30 espécies** (19 novas): camomila, cosmos, morangueiro, zínia, açafrão, gérbera, sálvia-vermelha, lírio, echevéria, tremoço, azaleia, equinácea, rudbéquia, amanita, cacto, lótus, jacarandá, flamboyant e a fantástica flor-da-lua. Cada uma com fato real no Caderno, estação preferida e ícone. Cacto e echevéria aguentam a seca.
+- **Genética** (`src/plantas/genetica.ts`), dois alelos por gene:
+  - **cor** com dominância incompleta (vermelho × branco = rosa, como na boca-de-leão);
+  - **tamanho** aditivo (GG grande, pp miúda);
+  - **pétala dobrada** e **brilho no escuro** recessivos: só aparecem quando os dois alelos são recessivos. Sementes comuns às vezes escondem esses genes, então cruzar duas plantas normais pode revelar uma dobrada (1/4, como Mendel);
+  - **mutação** rara (1/40 por gene) cria cores novas.
+- **Polinização**: abelhas, borboletas e beija-flores levam o pólen da última flor; ao pousar noutra da mesma espécie, às vezes nasce uma semente cruzada. **Manual**: toque numa flor, "Pegar pólen", depois toque noutra e "Polinizar".
+- **Sementes cruzadas** aparecem na bandeja de Semear com a cor herdada (até 30 guardadas).
+- **Álbum**: cada espécie mostra as variedades já descobertas (bolinhas de cor) e avisa quando uma variedade nova floresce.
+- **Save v3** com migração; o genoma das plantas antigas nasce da semente de cada uma.
 

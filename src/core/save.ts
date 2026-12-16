@@ -1,7 +1,7 @@
 // Save versionado: cada mudança de formato ganha uma migração, assim nenhum jardim se perde.
 
 export const CHAVE = 'jardim-suspenso.v1';
-export const VERSAO_ATUAL = 2;
+export const VERSAO_ATUAL = 3;
 
 export interface PlantaSalva { e: string; x: number; z: number; g: number; a: number; s: number; f: boolean; [k: string]: unknown }
 export interface DecorSalva { t: string; x: number; z: number; r: number; [k: string]: unknown }
@@ -25,6 +25,8 @@ export const MIGRACOES: Record<number, Migracao> = {
     ...d, hem: d.hem ?? 'sul', adubo: d.adubo ?? 0,
     plantas: (d.plantas as PlantaSalva[]).map(p => ({ ...p, h: p.h ?? 1 })),
   }),
+  // v3 (Fase 3): sementes cruzadas e variedades descobertas. O genoma de cada planta nasce na primeira vez que ela carrega.
+  2: d => ({ ...d, sementes: d.sementes ?? [], fenos: d.fenos ?? {} }),
 };
 
 export function valido(d: unknown): d is Dados {

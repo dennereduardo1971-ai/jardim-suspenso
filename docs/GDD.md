@@ -131,7 +131,7 @@ src/
 |---|---|
 | 0 ✅ | Migração Vite + TS + three.js atual, jogo idêntico, deploy CI, save versionado |
 | 1 ✅ | Visual pintado, água/cachoeiras, céu/nuvens, grama densa, qualidade adaptativa |
-| 2 | Estações reais, clima com efeito, morte→adubo, regador automático |
+| 2 ✅ | Estações reais, clima com efeito, morte→adubo, regador automático |
 | 3 | Genética e polinização, álbum com fatos reais, 30+ plantas |
 | 4 | Economia: pétalas, colheita, crafting, receitas, ferramentas |
 | 5 | Arquipélago: 4 primeiros biomas, pontes, restauração de ilhas |
@@ -155,3 +155,15 @@ src/
 - **Grama**: até 10 mil folhas no PC e 6 mil no celular; a quantidade depende da qualidade.
 - **Qualidade** (`src/core/qualidade.ts`): níveis Leve, Médio e Bonito, ajuste automático por FPS (desce rápido, sobe devagar e sem oscilar) e escolha manual no Caderno.
 - **Orçamento de desempenho** no CI: draw calls e triângulos por nível (`scripts/fumaca.mjs`). `?fps` mostra um painel de desempenho.
+
+### Fase 2: estações e clima com efeito
+![As quatro estações](fase2-estacoes.jpg)
+
+- **Estações pelo calendário real** (`src/mundo/estacoes.ts`): hemisfério sul por padrão, escolha no Caderno. Cada estação pinta a grama e a terra (verão amarelado, outono dourado com a cerejeira laranja, inverno frio) e muda as chances de clima.
+- **Estação preferida**: cada espécie cresce 1,4× na sua estação e 0,7× na oposta (girassol no verão, cerejeira na primavera, ipê no inverno, cogumelo no outono). A bolha da planta diz quando ela "adora" ou vai "devagar".
+- **Clima com efeito**: chuva rega; **seca** (verão e inverno) evapora a água 4× mais rápido e machuca planta sem água; **geada** (madrugadas de inverno) machuca girassol e vitória-régia, a menos que haja **lanterna acesa** por perto. Os dois são avisados quando começam e a planta murcha (tomba) antes de secar.
+- **Morte → adubo**: planta seca fica marrom; tocar vira adubo. Tirar qualquer planta também vira adubo. Adubar uma planta faz ela crescer 2× mais rápido.
+- **Regador automático**: libera com 4 flores e custa 2 adubos (devolvidos se tirar). Rega tudo num raio de 2 m, inclusive com o jogo fechado.
+- **Ausência gentil**: com o jogo fechado nenhuma planta morre; só cresce mais devagar sem água.
+- **Save v2** com migração (hemisfério, adubo, saúde). Testes: `?estacao=inverno&clima=geada&hora=3`.
+

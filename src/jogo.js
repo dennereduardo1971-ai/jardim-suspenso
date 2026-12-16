@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from './render/BloomV1.js';
 import { carrega, grava, exportaTexto, importaTexto } from './core/save';
+import { estacaoDe, fatorEstacao, sorteiaClima, evaporacao, passoSaude, cresceAusente, NOME_ESTACAO } from './mundo/estacoes';
 import { shaderPintura } from './render/pintura';
 import { AutoAjuste, perfil, nivelInicial, leEscolha, gravaEscolha } from './core/qualidade';
 
@@ -58,27 +59,27 @@ function tomHex(hex, dl, ds = 0) {
    Dados do jardim
    ========================================================= */
 const ESPECIES = [
-  { id: 'margarida', nome: 'Margarida', min: 2, porte: 'p', desb: 0, nota: 0, cor: '#f7f4e6', melifera: true,
+  { id: 'margarida', nome: 'Margarida', min: 2, prefere: 'primavera', porte: 'p', desb: 0, nota: 0, cor: '#f7f4e6', melifera: true,
     texto: 'Abre de manhã e fecha à noite. O nome vem do grego margarites, que quer dizer pérola.' },
-  { id: 'tulipa', nome: 'Tulipa', min: 3, porte: 'p', desb: 0, nota: 2, cor: '#e0404c', tubular: true,
+  { id: 'tulipa', nome: 'Tulipa', min: 3, prefere: 'primavera', porte: 'p', desb: 0, nota: 2, cor: '#e0404c', tubular: true,
     texto: 'Cada tulipa nasce de um bulbo. Mesmo cortada, continua crescendo um pouquinho no vaso.' },
-  { id: 'dente', nome: 'Dente-de-leão', min: 2.5, porte: 'p', desb: 0, nota: 4, cor: '#f4f4ee',
+  { id: 'dente', nome: 'Dente-de-leão', min: 2.5, prefere: 'primavera', porte: 'p', desb: 0, nota: 4, cor: '#f4f4ee',
     texto: 'Quando virar uma bolinha branca, toque nela: o vento leva as sementes e nascem mudas novas.' },
-  { id: 'lavanda', nome: 'Lavanda', min: 4, porte: 'm', desb: 1, nota: 5, cor: '#8c6cc8', melifera: true, tubular: true,
+  { id: 'lavanda', nome: 'Lavanda', min: 4, prefere: 'verao', porte: 'm', desb: 1, nota: 5, cor: '#8c6cc8', melifera: true, tubular: true,
     texto: 'Perfume calmante que as abelhas adoram. Floresce em espigas roxas.' },
-  { id: 'cogumelo', nome: 'Cogumelo-luminoso', min: 3, porte: 'p', desb: 2, nota: 7, cor: '#56e6d4', semFlor: true,
+  { id: 'cogumelo', nome: 'Cogumelo-luminoso', min: 3, prefere: 'outono', porte: 'p', desb: 2, nota: 7, cor: '#56e6d4', semFlor: true,
     texto: 'Brilha no escuro como os fungos bioluminescentes da Mata Atlântica. Fica lindo à noite.' },
   { id: 'samambaia', nome: 'Samambaia', min: 4, porte: 'm', desb: 3, nota: 3, cor: '#4f9a45', semFlor: true,
     texto: 'Planta antiga, do tempo dos dinossauros. As folhas novas nascem enroladinhas.' },
-  { id: 'hortensia', nome: 'Hortênsia', min: 5, porte: 'm', desb: 5, nota: 6, cor: '#86a6e6', melifera: true, tubular: true,
+  { id: 'hortensia', nome: 'Hortênsia', min: 5, prefere: 'verao', porte: 'm', desb: 5, nota: 6, cor: '#86a6e6', melifera: true, tubular: true,
     texto: 'A cor muda com o solo: azul em terra ácida e rosa em terra alcalina.' },
-  { id: 'girassol', nome: 'Girassol', min: 5, porte: 'm', desb: 7, nota: 1, cor: '#f5c21c', melifera: true,
+  { id: 'girassol', nome: 'Girassol', min: 5, prefere: 'verao', sensivel: true, porte: 'm', desb: 7, nota: 1, cor: '#f5c21c', melifera: true,
     texto: 'Acompanha o sol durante o dia. Aqui ele vira devagar para onde o sol está.' },
-  { id: 'vitoria', nome: 'Vitória-régia', min: 6, porte: 'm', desb: 9, nota: 8, cor: '#f1a8c4', agua: true,
+  { id: 'vitoria', nome: 'Vitória-régia', min: 6, prefere: 'verao', sensivel: true, porte: 'm', desb: 9, nota: 8, cor: '#f1a8c4', agua: true,
     texto: 'Planta da Amazônia. Só nasce na água: plante no meio do lago.' },
-  { id: 'cerejeira', nome: 'Cerejeira', min: 10, porte: 'a', desb: 12, nota: 9, cor: '#f5b3c9', arvore: true,
+  { id: 'cerejeira', nome: 'Cerejeira', min: 10, prefere: 'primavera', porte: 'a', desb: 12, nota: 9, cor: '#f5b3c9', arvore: true,
     texto: 'No Japão a florada vira festa, o hanami: as pessoas param só para olhar as flores.' },
-  { id: 'ipe', nome: 'Ipê-amarelo', min: 12, porte: 'a', desb: 16, nota: 10, cor: '#f4c20f', arvore: true,
+  { id: 'ipe', nome: 'Ipê-amarelo', min: 12, prefere: 'inverno', porte: 'a', desb: 16, nota: 10, cor: '#f4c20f', arvore: true,
     texto: 'Árvore símbolo do Brasil. No fim do inverno perde as folhas e se cobre inteira de flores amarelas.' },
 ];
 const ESP = Object.fromEntries(ESPECIES.map(e => [e.id, e]));
@@ -91,6 +92,7 @@ const DECORS = [
   { id: 'sino', nome: 'Sino dos ventos', raio: 0.32, texto: 'Toca com o vento. Toque nele também.' },
   { id: 'casinha', nome: 'Casinha de pássaro', raio: 0.3, texto: 'Atrai o sabiá-laranjeira.' },
   { id: 'toco', nome: 'Toco com musgo', raio: 0.42 },
+  { id: 'aspersor', nome: 'Regador automático', raio: 0.3, custo: 2, desb: 4, texto: 'Rega sozinho as plantas em volta, até quando você está fora. Custa 2 adubos.' },
 ];
 const DEC = Object.fromEntries(DECORS.map(d => [d.id, d]));
 
@@ -184,7 +186,7 @@ const CRI = Object.fromEntries(CRISTAIS.map(c => [c.id, c]));
 function novoJardim() {
   const agora = Date.now();
   return {
-    v: 1, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
+    v: 2, hem: 'sul', adubo: 0, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
     cristais: {}, visitantes: { koi: true }, dicas: {}, som: true, musica: true, proxGeodo: 200,
     plantas: [
       { e: 'cerejeira', x: -2.5, z: -2.3, g: 1, a: 1, s: 1234567, f: true },
@@ -245,6 +247,9 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1400);
 scene.fog = new THREE.Fog(0xffffff, 90, 420);
 const U = { tempo: { value: 0 }, escala: { value: 500 }, aurora: { value: 0 } };
+// Tinta da estação (grama e terra) e geada
+const U_EST = { cor: { value: new THREE.Vector3(1, 1, 1) }, geada: { value: 0 } };
+
 
 const GLSL_RUIDO = `
   float hsh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -580,6 +585,12 @@ const terreno = (() => {
     for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
     g.setIndex(idx); g.computeVertexNormals();
   }
+  MAT.terreno.onBeforeCompile = sh => {
+    sh.uniforms.uEstCor = U_EST.cor; sh.uniforms.uGeada = U_EST.geada;
+    sh.fragmentShader = 'uniform vec3 uEstCor; uniform float uGeada;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float verde = clamp((vColor.g - max(vColor.r, vColor.b)) * 6.0, 0.0, 1.0);
+        diffuseColor.rgb *= mix(vec3(1.0), uEstCor, verde); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.98), uGeada * 0.55 * verde); }`);
+  };
   const m = new THREE.Mesh(g, MAT.terreno);
   m.receiveShadow = true; m.castShadow = true;
   m.userData.tipo = 'chao';
@@ -799,12 +810,14 @@ const matRiacho = matFluxo(1.3, 0), matQueda = matFluxo(2.4, 1), matQueda2 = mat
 const gramaMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, envMapIntensity: 0.8 });
 const U_VENTO = { value: 1 };
 gramaMat.onBeforeCompile = sh => {
-  sh.uniforms.uTempo = U.tempo; sh.uniforms.uVento = U_VENTO;
-  sh.vertexShader = 'uniform float uTempo; uniform float uVento;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+  sh.uniforms.uTempo = U.tempo; sh.uniforms.uVento = U_VENTO; sh.uniforms.uEstCor = U_EST.cor; sh.uniforms.uGeada = U_EST.geada;
+  sh.fragmentShader = 'uniform vec3 uEstCor; uniform float uGeada; varying float vAltF;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    diffuseColor.rgb *= uEstCor; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.98), uGeada * (0.25 + 0.5 * vAltF));`);
+  sh.vertexShader = 'uniform float uTempo; uniform float uVento; varying float vAltF;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
     #include <begin_vertex>
     {
       vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-      float hb = position.y;
+      float hb = position.y; vAltF = clamp(hb, 0.0, 1.0);
       float w = sin(uTempo * 1.6 + ip.x * 0.7 + ip.z * 0.5) * 0.6 + sin(uTempo * 2.7 + ip.x * 1.9 - ip.z * 1.1) * 0.25 + sin(uTempo * 0.45 + ip.x * 0.2) * 0.45;
       transformed.x += w * uVento * hb * hb * 0.09;
       transformed.z += w * uVento * hb * hb * 0.05;
@@ -1235,6 +1248,14 @@ function modeloDecor(t) {
       k.add(new THREE.SphereGeometry(1, 10, 5, 0, TAU, 0, Math.PI / 2), '#e0823a', M(x, h, z, 0, 0, 0, 0.04, 0.03, 0.04));
     }
     res.hitR = 0.4; res.hitY = 0.2; res.poleiro = V(0, 0.37, 0);
+  } else if (t === 'aspersor') {
+    k.add(new THREE.CylinderGeometry(0.11, 0.14, 0.06, 10), pedraCor('#8f928b', 0.15), M(0, 0.03, 0), true);
+    tronco(k, V(0, 0.05, 0), V(0, 0.42, 0), 0.025, 0.022, '#4f9f8a', 8);
+    k.add(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 10), '#3f8a75', M(0, 0.43, 0), true);
+    const kc = new Kit();
+    kc.add(new THREE.SphereGeometry(0.05, 10, 6), '#d6b24a');
+    [0, 1, 2].forEach(i => { const a = i / 3 * TAU; tronco(kc, V(), V(Math.cos(a) * 0.12, 0.02, Math.sin(a) * 0.12), 0.012, 0.009, '#c9a23c', 5); });
+    res.cabeca = kc.build(); res.pivo = V(0, 0.48, 0); res.hitR = 0.3; res.hitY = 0.3; res.poleiro = V(0, 0.55, 0);
   }
   res.base = k.build();
   _decModelos.set(t, res);
@@ -1509,7 +1530,12 @@ let hora = _agora.getHours() + _agora.getMinutes() / 60;
 { const qh = parseFloat(new URLSearchParams(location.search).get('hora')); if (qh >= 0 && qh < 24) hora = qh; } // ?hora=22 para testar a noite
 const HORAS_SEG = 24 / (14 * 60);              // um dia inteiro a cada 14 minutos
 let noite = 0, chuva = 0, nuvens = 0.25, neblina = 0, vento = 0.7, arco = 0;
-let clima = 'sol', proxClima = rnd(150, 240), chuvaForcada = 0, arcoT = 0, chuvaAntes = 0;
+let clima = 'sol', proxClima = rnd(150, 240), chuvaForcada = 0, arcoT = 0, chuvaAntes = 0, secura = 0, geada = 0;
+const _qs = new URLSearchParams(location.search);
+// ?estacao=inverno e ?clima=geada servem para testar
+let estacao = ['primavera', 'verao', 'outono', 'inverno'].includes(_qs.get('estacao')) ? _qs.get('estacao') : estacaoDe(new Date(), dados.hem);
+if (['sol', 'nublado', 'chuva', 'neblina', 'seca', 'geada'].includes(_qs.get('clima'))) { clima = _qs.get('clima'); proxClima = 400; secura = +(clima === 'seca'); geada = +(clima === 'geada'); }
+const RAIO_ASPERSOR = 2;
 const dirSol = V(0, 1, 0), dirLua = V(0, -1, 0);
 const VEL_CRESC = 1;
 const TAM = 1.55;
@@ -1534,7 +1560,7 @@ class Planta {
     this.base = new THREE.Group(); this.base.scale.setScalar(TAM); G.add(this.base);
     this.broto = new THREE.Mesh(GEO_BROTO, MAT.veg); this.broto.castShadow = true;
     this.planta = new THREE.Mesh(this.m.planta, MAT.veg); this.planta.castShadow = true; this.planta.receiveShadow = true;
-    this.flor = new THREE.Mesh(this.m.flor, this.m.matFlor || MAT.veg); this.flor.castShadow = true;
+    this.flor = new THREE.Mesh(this.m.flor, d.e === 'cerejeira' && estacao === 'outono' ? MAT_OUTONO : this.m.matFlor || MAT.veg); this.flor.castShadow = true;
     this.flor.rotation.order = 'YXZ'; this.flor.rotation.x = this.m.inclina;
     this.base.add(this.broto, this.planta, this.flor);
     if (!this.e.agua) {
@@ -1563,22 +1589,28 @@ class Planta {
   cabeca(out) { return this.flor.getWorldPosition(out); }
   atualiza(dt, t) {
     const d = this.d;
+    if (d.m) { this.atualizaSeca(dt, t); return; }
     if (d.g < 1) {
-      d.g = Math.min(1, d.g + dt * VEL_CRESC / (this.e.min * 60) * (d.a > 0.02 ? 1 : 0.35));
+      d.g = Math.min(1, d.g + dt * taxaCresc(this) * (d.a > 0.02 ? 1 : 0.35));
       if (d.g >= 1 && !d.f) floresceu(this);
     }
     if (Math.abs(d.g - this.gVis) > 0.0008) this.visual();
-    d.a = Math.max(0, d.a - dt / 1500);
+    d.a = Math.max(0, d.a - dt * evaporacao(clima) / 1500);
     if (chuva > 0.35) d.a = Math.min(1, d.a + dt * 0.12 * chuva);
+    if (this.e.agua) d.a = 1;
+    const h0 = d.h ?? 1;
+    d.h = passoSaude({ a: d.a, h: h0 }, dt, { clima, sensivel: !!this.e.sensivel, protegida: protegida(this) });
+    if (d.h <= 0) { secou(this); return; }
     let sx = TAM, sy = TAM;
     if (this.pulo > 0) {
       this.pulo = Math.max(0, this.pulo - dt * 1.4);
       const w = Math.sin((1 - this.pulo) * 20) * 0.1 * this.pulo;
       sy = TAM * (1 + w); sx = TAM * (1 - w * 0.6);
     }
-    this.base.scale.set(sx, sy, sx);
+    const murcha = 1 - suave(d.h / 0.6);
+    this.base.scale.set(sx, sy * (1 - murcha * 0.18), sx);
     const amp = (this.m.arvore ? 0.012 : 0.035) * vento;
-    this.base.rotation.x = Math.sin(t * 1.3 + this.fase) * amp;
+    this.base.rotation.x = Math.sin(t * 1.3 + this.fase) * amp + (this.m.arvore ? 0 : murcha * 0.45);
     this.base.rotation.z = Math.cos(t * 1.05 + this.fase * 1.7) * amp;
     if (this.m.girassol && d.g > 0.72) {
       const dia = dirSol.y > 0.02;
@@ -1590,21 +1622,49 @@ class Planta {
       const c = this.cabeca(_pv);
       const x = c.x + rnd(-1, 1) * TAM, z = c.z + rnd(-1, 1) * TAM;
       emite(SN, { x, y: c.y + rnd(-0.3, 0.5), z, vx: rnd(-0.2, 0.2), vy: -0.15, vz: rnd(-0.2, 0.2), grav: 0.25, arrasto: 1.2, onda: 0.9 * vento, vida: 7, tam: 0.075,
-        cor: lin(d.e === 'ipe' ? escolhe(['#ffd84a', '#f4c20f']) : escolhe(['#f9c9da', '#f6b3c9', '#ffffff'])), piso: hTerreno(x, z) + 0.03, sai: 0.25 });
+        cor: lin(d.e === 'ipe' ? escolhe(['#ffd84a', '#f4c20f']) : estacao === 'outono' ? escolhe(['#d9822b', '#c4502a', '#e0a23a']) : escolhe(['#f9c9da', '#f6b3c9', '#ffffff'])), piso: hTerreno(x, z) + 0.03, sai: 0.25 });
     }
     if (this.m.emissivo && noite > 0.5 && d.g > 0.75 && Math.random() < dt * 0.9) {
       const c = this.cabeca(_pv);
       emite(SA, { x: c.x + rnd(-0.15, 0.15), y: c.y + 0.1, z: c.z + rnd(-0.15, 0.15), vy: 0.12, onda: 0.2, arrasto: 0.3, vida: 3, tam: 0.05, cor: lin(this.m.emissivo), forca: 3, pisca: 4 });
     }
-    if (ferramenta === 'regar' && d.a < 0.3 && d.g < 1) {
+    if (ferramenta === 'regar' && d.a < 0.3 && (d.g < 1 || secura > 0.3)) {
       if (!this.gota) { this.gota = new THREE.Sprite(matGota); this.gota.scale.setScalar(0.3); this.G.add(this.gota); }
       this.gota.visible = true;
       this.gota.position.y = (this.m.hitY * 2 * this.sp + 0.25) * TAM + Math.sin(t * 3 + this.fase) * 0.04;
     } else if (this.gota) this.gota.visible = false;
   }
+  // Planta seca: fica marrom e caída até virar adubo
+  pintaSeca() {
+    this.planta.material = MAT_SECA; this.flor.material = MAT_SECA;
+    this.base.rotation.set(0.5, 0, 0.15); this.base.scale.set(TAM, TAM * 0.75, TAM);
+    if (this.gota) this.gota.visible = false;
+  }
+  atualizaSeca() { if (this.planta.material !== MAT_SECA) this.pintaSeca(); }
   remove() { this.vivo = false; scene.remove(this.G); }
 }
+const MAT_OUTONO = MAT.veg.clone(); MAT_OUTONO.color = lin('#ffa04a').clone();
+const MAT_SECA = new THREE.MeshStandardMaterial({ color: lin('#8a6a45'), roughness: 0.95, side: THREE.DoubleSide });
 const _pv = V();
+function taxaCresc(p) { return VEL_CRESC * fatorEstacao(p.e.prefere, estacao) * (p.d.ad ? 2 : 1) / (p.e.min * 60); }
+function protegida(p) {
+  if (clima !== 'geada') return false;
+  return decors.some(o => o.luz && o.aceso && Math.hypot(o.d.x - p.d.x, o.d.z - p.d.z) < 1.8);
+}
+function perto(o, p, r) { return Math.hypot(o.d.x - p.d.x, o.d.z - p.d.z) < r; }
+function temAspersor(p) { return decors.some(o => o.d.t === 'aspersor' && perto(o, p, RAIO_ASPERSOR)); }
+function secou(p) {
+  p.d.m = 1; p.d.h = 0; p.pintaSeca();
+  explode(p.G.position.clone().add(V(0, 0.2, 0)), ['#8a6a45', '#a88a5c'], 8, { vel: 0.4, vida: 0.9, tam: 0.06, grav: 1.5, forca: 1 });
+  aviso(clima === 'geada' ? 'A geada queimou' : 'A seca levou', p.e.nome + ' · toque nela para virar adubo', iconeEspecie(p.e.id));
+  salvar();
+}
+function viraAdubo(p) {
+  removePlanta(p);
+  dados.adubo = (dados.adubo || 0) + 1;
+  aviso('Virou adubo', 'Você tem ' + dados.adubo + (dados.adubo === 1 ? ' adubo' : ' adubos'), iconeAdubo());
+  salvar();
+}
 function floresceu(p, silencioso) {
   p.d.f = true;
   dados.floridas++;
@@ -1672,6 +1732,7 @@ class Decor {
         this.aceso = d.aceso !== false; this.luz = new THREE.Mesh(m.luz, this.aceso ? MAT_LANT_ACESA : MAT_LANT_APAGADA); G.add(this.luz);
         this.poca = new THREE.Mesh(geoPocaLuz(d.x, d.z), matPocaLuz); this.poca.renderOrder = 1; this.poca.visible = this.aceso; scene.add(this.poca);
       }
+      if (m.cabeca) { this.cabeca = new THREE.Mesh(m.cabeca, MAT_BRILHOSO); this.cabeca.position.copy(m.pivo); this.cabeca.castShadow = true; G.add(this.cabeca); this.borrifo = rnd(2, 6); }
       if (m.tubos) { this.tubos = new THREE.Mesh(m.tubos, MAT.metal); this.tubos.position.copy(m.pivo); this.tubos.castShadow = true; G.add(this.tubos); }
       this.raio = DEC[d.t].raio; this.hitR = m.hitR; this.hitY = m.hitY;
     }
@@ -1690,6 +1751,7 @@ class Decor {
       this.toca = Math.max(0, this.toca - dt * 0.7);
       if (Math.random() < dt * 0.05 * vento * vento) Som.sino(0.45);
     }
+    if (this.cabeca) this.rega(dt);
     if (this.pulo > 0) {
       this.pulo = Math.max(0, this.pulo - dt * 1.8);
       const w = Math.sin((1 - this.pulo) * 18) * 0.07 * this.pulo;
@@ -1698,6 +1760,25 @@ class Decor {
     if (this.cris && Math.random() < dt * (0.15 + noite * 0.6)) {
       const c = CRI[this.d.c];
       emite(SA, { x: this.d.x + rnd(-0.15, 0.15), y: this.G.position.y + rnd(0.08, this.alt), z: this.d.z + rnd(-0.15, 0.15), vy: 0.05, vida: 0.9, tam: rnd(0.08, 0.16), cor: lin(c.brilho), forca: 2.5, arrasto: 1, sai: 0.6 });
+    }
+  }
+  // Regador automático: quando alguma planta em volta fica com sede, gira e borrifa
+  rega(dt) {
+    this.borrifo -= dt;
+    const gira = this.borrifo < 0 && this.borrifo > -2.5;
+    this.cabeca.rotation.y += dt * (gira ? 7 : 0.3);
+    if (gira) {
+      if (Math.random() < dt * 40) {
+        const a = this.cabeca.rotation.y + rnd(-0.3, 0.3), v = rnd(1.2, 2);
+        emite(SN, { x: this.d.x, y: this.G.position.y + 0.5, z: this.d.z, vx: Math.cos(a) * v, vy: rnd(0.8, 1.4), vz: Math.sin(a) * v, grav: 4, arrasto: 0.4, vida: 0.9, tam: 0.04, cor: lin('#a9dcf5'), forca: 1.3, sai: 0.3 });
+      }
+    } else if (this.borrifo <= -2.5) {
+      this.borrifo = 3 + Math.random() * 3;
+    }
+    if (this.borrifo > 0 && this.borrifo < 0.1) {
+      let sede = false;
+      for (const p of plantas) if (!p.d.m && perto(this, p, RAIO_ASPERSOR) && p.d.a < 0.5) { p.d.a = 1; sede = true; }
+      if (!sede) this.borrifo = 3 + Math.random() * 3;
     }
   }
   remove() { this.vivo = false; scene.remove(this.G); if (this.poca) { scene.remove(this.poca); this.poca.geometry.dispose(); } }
@@ -2331,11 +2412,14 @@ function aplicaCeu() {
 function atualizaClima(dt) {
   proxClima -= dt;
   if (proxClima <= 0) {
-    const manha = hora > 4.5 && hora < 9.5, r = Math.random();
-    clima = r < 0.45 ? 'sol' : r < 0.66 ? 'nublado' : r < 0.86 ? 'chuva' : (manha ? 'neblina' : 'nublado');
-    proxClima = clima === 'chuva' ? rnd(70, 130) : rnd(150, 260);
+    const antes = clima;
+    clima = sorteiaClima(estacao, hora, Math.random());
+    proxClima = clima === 'chuva' ? rnd(70, 130) : clima === 'seca' || clima === 'geada' ? rnd(120, 200) : rnd(150, 260);
+    if (comecou && clima !== antes) avisaClima();
   }
-  const alvo = { sol: [0, 0.25, 0], nublado: [0, 0.85, 0.1], chuva: [1, 1, 0.25], neblina: [0, 0.45, 1] }[clima];
+  const alvo = { sol: [0, 0.25, 0], nublado: [0, 0.85, 0.1], chuva: [1, 1, 0.25], neblina: [0, 0.45, 1], seca: [0, 0.03, 0], geada: [0, 0.12, 0.35] }[clima];
+  secura += ((clima === 'seca' ? 1 : 0) - secura) * Math.min(1, dt * 0.08);
+  geada += ((clima === 'geada' ? 1 : 0) - geada) * Math.min(1, dt * 0.08);
   let cA = alvo[0];
   if (chuvaForcada > 0) { chuvaForcada -= dt; cA = Math.max(cA, 0.85); }
   chuvaAntes = chuva;
@@ -2349,6 +2433,21 @@ function atualizaClima(dt) {
   arcoT -= dt;
   arco += ((arcoT > 0 ? 1 : 0) - arco) * Math.min(1, dt * 0.3);
   vento = 0.6 + chuva * 0.9 + 0.25 * Math.sin(U.tempo.value * 0.13) - neblina * 0.2;
+  aplicaEstacao();
+}
+function avisaClima() {
+  if (clima === 'seca') aviso('Dia de seca', 'A terra seca rápido: regue as plantas', iconeClima('seca'));
+  else if (clima === 'geada') {
+    const sens = plantas.some(p => p.e.sensivel && !p.d.m);
+    aviso('Geada esta madrugada', sens ? 'Lanternas acesas protegem girassóis e vitórias-régias' : 'O jardim amanhece branquinho', iconeClima('geada'));
+  }
+}
+// Cor da grama e da terra por estação, com seca amarelando e geada branqueando
+const TINTA_EST = { primavera: [1, 1.05, 0.92], verao: [1.12, 1.03, 0.72], outono: [1.55, 0.92, 0.42], inverno: [0.84, 0.92, 1.02] };
+function aplicaEstacao() {
+  const [r, g, b] = TINTA_EST[estacao];
+  U_EST.cor.value.set(r * (1 + secura * 0.35), g * (1 - secura * 0.05), b * (1 - secura * 0.5));
+  U_EST.geada.value = geada * (1 - suave((hora - 9) / 2) * (hora < 20 ? 1 : 0));
 }
 
 /* =========================================================
@@ -2586,13 +2685,22 @@ function iconeClima(estado) {
   const nuvem = (dy = 0) => `<path d="M6.5 ${17.5 + dy}h11a3.6 3.6 0 0 0 .3-7.2 5.2 5.2 0 0 0-10-1.2A4.2 4.2 0 0 0 6.5 ${17.5 + dy}z" fill="#ffffff" stroke="#93a3ad" stroke-width="1.3"/>`;
   let s;
   if (estado === 'chuva') s = nuvem(-3) + '<g stroke="#4a92d8" stroke-width="1.8" stroke-linecap="round"><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/></g>';
+  else if (estado === 'seca') s = '<circle cx="12" cy="11" r="5" fill="#f08a2c"/><g stroke="#f08a2c" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M3 11h2M19 11h2M5.6 4.6l1.4 1.4M17 6l1.4-1.4"/></g><path d="M4 20c2-1.5 4 1.5 6 0s4 1.5 6 0 3 1 4 0" stroke="#c98a4a" stroke-width="1.6" fill="none"/>';
+  else if (estado === 'geada') s = '<g stroke="#7fb6e0" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/></g>';
   else if (estado === 'neblina') s = '<g stroke="#8ea0aa" stroke-width="2" stroke-linecap="round"><path d="M4 9h16M6 13h13M4 17h15"/></g>';
   else if (estado === 'nublado') s = (noite > 0.5 ? '<g transform="translate(4 -3) scale(.75)">' + lua + '</g>' : '<g transform="translate(5 -4) scale(.7)">' + solz + '</g>') + nuvem(1);
   else s = noite > 0.5 ? lua : solz;
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
 }
-function estadoClima() { return chuva > 0.4 ? 'chuva' : neblina > 0.5 ? 'neblina' : nuvens > 0.6 ? 'nublado' : 'limpo'; }
-const NOME_CLIMA = { chuva: 'Chuva', neblina: 'Neblina', nublado: 'Nublado', limpo: 'Céu limpo' };
+function estadoClima() { return chuva > 0.4 ? 'chuva' : geada > 0.5 ? 'geada' : secura > 0.5 ? 'seca' : neblina > 0.5 ? 'neblina' : nuvens > 0.6 ? 'nublado' : 'limpo'; }
+const NOME_CLIMA = { chuva: 'Chuva', neblina: 'Neblina', nublado: 'Nublado', limpo: 'Céu limpo', seca: 'Seca', geada: 'Geada' };
+function iconeAdubo() { return '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 38c2-9 8-14 16-14s14 5 16 14z" fill="#6b4a30"/><path d="M14 33c3-2 6-2 8 0M26 31c3-2 6-1 8 1" stroke="#8a6a44" stroke-width="2" fill="none"/><path d="M24 24c0-6 3-10 9-11-1 6-4 10-9 11z" fill="#7ac04a"/><path d="M24 24c-1-5-4-8-9-8 1 5 4 8 9 8z" fill="#5f9f3c"/></svg>'; }
+const TEXTO_ESTACAO = {
+  primavera: 'Margaridas, tulipas e cerejeiras crescem mais rápido',
+  verao: 'Calor e chuva forte. Girassol, lavanda e vitória-régia adoram. Cuidado com a seca',
+  outono: 'Folhas caem laranja. Bom tempo para cogumelos',
+  inverno: 'Madrugadas de geada: lanternas protegem as sensíveis. O ipê floresce',
+};
 const pet = (cx, cy, n, rx, ry, d, fill, extra = '') => Array.from({ length: n }, (_, i) => `<ellipse cx="${cx}" cy="${cy - d}" rx="${rx}" ry="${ry}" fill="${fill}" ${extra} transform="rotate(${(i * 360 / n).toFixed(1)} ${cx} ${cy})"/>`).join('');
 const circulos = (pts, r, cores) => pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${cores[i % cores.length]}"/>`).join('');
 const ICONES_ESP = {
@@ -2610,6 +2718,7 @@ const ICONES_ESP = {
 };
 function iconeEspecie(id) { return `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONES_ESP[id]}</svg>`; }
 const ICONES_DEC = {
+  aspersor: '<rect x="16" y="40" width="16" height="4" rx="1" fill="#8f928b"/><rect x="22" y="20" width="4" height="21" fill="#4f9f8a"/><circle cx="24" cy="18" r="4" fill="#d6b24a"/><path d="M24 18l-11-4M24 18l11-4" stroke="#c9a23c" stroke-width="2.4" stroke-linecap="round"/><g fill="#7cc4ea"><circle cx="9" cy="12" r="1.8"/><circle cx="39" cy="12" r="1.8"/><circle cx="12" cy="7" r="1.5"/><circle cx="36" cy="7" r="1.5"/></g>',
   pedras: '<ellipse cx="20" cy="33" rx="11" ry="8" fill="#8f928b"/><ellipse cx="20" cy="29" rx="8" ry="3.5" fill="#6f8f4a"/><ellipse cx="33" cy="36" rx="7" ry="5" fill="#a3a69e"/><ellipse cx="29" cy="24" rx="5" ry="4" fill="#7d807a"/>',
   caminho: '<ellipse cx="24" cy="30" rx="16" ry="9" fill="#8f8b80"/><ellipse cx="24" cy="28" rx="16" ry="9" fill="#b3ae9f"/>',
   lanterna: '<rect x="18" y="38" width="12" height="4" fill="#9d9b92"/><rect x="22" y="28" width="4" height="10" fill="#a3a198"/><rect x="16" y="26" width="16" height="3" fill="#9d9b92"/><rect x="17" y="17" width="14" height="9" fill="#9d9b92"/><rect x="20" y="19" width="8" height="5" fill="#ffc861"/><path d="M12 17l12-8 12 8z" fill="#7e8f58"/>',
@@ -2719,9 +2828,15 @@ function abreBandeja(tipo) {
   } else {
     $('bandejaTitulo').textContent = 'Decoração';
     $('bandejaSub').textContent = 'Toque num objeto para girar ou tirar';
-    for (const d of DECORS) carta(iconeDecor(d.id), d.nome, '', sel.decor && sel.decor.t === d.id, false, null, () => {
+    for (const d of DECORS) {
+      const falta = (d.desb || 0) - dados.floridas, tranc = falta > 0;
+      const extra = tranc ? (falta === 1 ? 'falta 1 flor' : 'faltam ' + falta + ' flores') : d.custo ? d.custo + ' adubos · tem ' + dados.adubo : '';
+      carta(iconeDecor(d.id), d.nome, extra, sel.decor && sel.decor.t === d.id, tranc, null, () => {
+      if (tranc) { aviso('Ainda trancado', 'Faça mais ' + falta + (falta === 1 ? ' planta florescer' : ' plantas florescerem'), iconeDecor(d.id)); Som.nao(); return; }
+      if (d.custo && dados.adubo < d.custo) { aviso('Precisa de ' + d.custo + ' adubos', 'Plantas tiradas ou secas viram adubo', iconeAdubo()); Som.nao(); return; }
       sel.decor = sel.decor && sel.decor.t === d.id ? null : { t: d.id }; Som.clique(); abreBandeja('decorar'); atualizaDica();
-    });
+      });
+    }
     const sep = document.createElement('span'); sep.className = 'bandeja-sep'; lista.appendChild(sep);
     const meus = CRISTAIS.filter(c => dados.cristais[c.id]);
     if (!meus.length) { const v = document.createElement('span'); v.className = 'bandeja-vazia'; v.textContent = 'Seus cristais aparecem aqui'; lista.appendChild(v); }
@@ -2807,7 +2922,7 @@ function desenhaCaderno(abrirId) {
   $('nPlantas').textContent = ' ' + nEsp + '/' + ESPECIES.length;
   $('nCristais').textContent = ' ' + nCri + '/' + CRISTAIS.length;
   $('nBichos').textContent = ' ' + nVis + '/' + VISITANTES.length;
-  $('cadResumo').textContent = 'Dia ' + diaN() + ' · ' + plantas.length + (plantas.length === 1 ? ' planta' : ' plantas') + ' · ' + dados.floridas + ' flores já abriram';
+  $('cadResumo').textContent = 'Dia ' + diaN() + ' · ' + plantas.length + (plantas.length === 1 ? ' planta' : ' plantas') + ' · ' + dados.floridas + ' flores já abriram · ' + dados.adubo + (dados.adubo === 1 ? ' adubo' : ' adubos');
   document.querySelectorAll('.aba').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === abaCaderno)));
   let h = '';
   if (abaCaderno === 'plantas') {
@@ -2878,7 +2993,7 @@ $('btMusica').onclick = () => {
   if (Som.ctx) Som.mus.gain.setTargetAtTime(Som.musicaOn ? 0.9 : 0, Som.ctx.currentTime, 0.4);
   pintaBotoesSom(); salvar();
 };
-$('chipTempo').onclick = () => { const e = estadoClima(); aviso(NOME_CLIMA[e], 'Toque numa nuvem para chamar a chuva', iconeClima(e === 'limpo' ? 'limpo' : e)); };
+$('chipTempo').onclick = () => { const e = estadoClima(); aviso(NOME_ESTACAO[estacao] + ' · ' + NOME_CLIMA[e], e === 'seca' ? 'Regue as plantas ou chame a chuva numa nuvem' : e === 'geada' ? 'Lanternas acesas protegem as plantas sensíveis' : 'Toque numa nuvem para chamar a chuva', iconeClima(e)); };
 document.querySelectorAll('.ferr').forEach(b => { b.querySelector('.i').outerHTML = ICO[b.dataset.ferr]; b.addEventListener('click', () => escolheFerramenta(b.dataset.ferr)); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
@@ -3018,21 +3133,26 @@ function decorarEm(hits, h) {
   if (cristal && cristaisLivres(sel.decor.c) <= 0) { aviso('Todos já estão no jardim', CRI[sel.decor.c].nome); return; }
   const erro = checaLugar(p.x, p.z, cristal ? 0.32 : DEC[sel.decor.t].raio, false);
   if (erro) return falha(p, erro);
+  const custo = !cristal && DEC[sel.decor.t].custo || 0;
+  if (custo && dados.adubo < custo) { sel.decor = null; abreBandeja('decorar'); return falha(p, 'Precisa de ' + custo + ' adubos'); }
+  dados.adubo -= custo;
   const r = Math.atan2(camera.position.x - p.x, camera.position.z - p.z) + rnd(-0.3, 0.3);
   const o = criaDecor(Object.assign({}, sel.decor, { x: +p.x.toFixed(3), z: +p.z.toFixed(3), r: +r.toFixed(2) }));
   o.pulo = 1;
   Som.plantar();
   explode(V(p.x, p.y + 0.05, p.z), ['#a8a397', '#d9d2c0'], 8, { normal: true, vel: 0.6, vida: 0.6, tam: 0.06, grav: 3, forca: 1 });
   if (cristal) { Som.tigela(CRI[sel.decor.c]); if (cristaisLivres(sel.decor.c) <= 0) sel.decor = null; abreBandeja('decorar'); atualizaDica(); }
+  if (custo) { if (dados.adubo < custo) sel.decor = null; abreBandeja('decorar'); atualizaDica(); aviso('Regador automático', 'Rega sozinho tudo em volta', iconeDecor('aspersor')); }
   salvar();
 }
 function editaObjeto(obj, tipo) {
   const ehPlanta = tipo === 'planta', cristal = !ehPlanta && obj.d.t === 'cristal';
   const nome = ehPlanta ? obj.e.nome : obj.nome;
   const alt = ehPlanta ? obj.m.hitY * 2 * obj.sp * TAM + 0.1 : obj.hitY * 2 + 0.1;
-  const el = mostraBolha(obj.G.position.clone().add(V(0, alt, 0)), `<h4>${nome}</h4><div class="bolha-bts">${ehPlanta ? '' : '<button class="bt" data-a="girar">Girar</button>'}<button class="bt perigo" data-a="tirar">${cristal ? 'Guardar' : ehPlanta ? 'Tirar planta' : 'Tirar'}</button><button class="bt" data-a="x">Fechar</button></div>`);
+  const el = mostraBolha(obj.G.position.clone().add(V(0, alt, 0)), `<h4>${nome}</h4><div class="bolha-bts">${ehPlanta ? '' : '<button class="bt" data-a="girar">Girar</button>'}<button class="bt perigo" data-a="tirar">${cristal ? 'Guardar' : ehPlanta ? 'Virar adubo' : 'Tirar'}</button><button class="bt" data-a="x">Fechar</button></div>`);
   el.querySelector('[data-a=tirar]').onclick = () => {
-    if (ehPlanta) removePlanta(obj); else removeDecor(obj);
+    if (ehPlanta) { fechaBolha(); viraAdubo(obj); }
+    else { const c = DEC[obj.d.t] && DEC[obj.d.t].custo; removeDecor(obj); if (c) dados.adubo += c; }
     Som.plantar(); fechaBolha(); salvar();
     if (!$('bandeja').hidden && ferramenta === 'decorar') abreBandeja('decorar');
   };
@@ -3050,8 +3170,13 @@ function interage(h) {
   else { fechaBolha(); explode(V(p.x, p.y + 0.05, p.z), ['#b8e08a', '#e9ffc8'], 5, { vel: 0.35, vida: 0.7, tam: 0.05, grav: 0.3, forca: 1.6 }); }
 }
 function tocaPlanta(p) {
-  p.pulo = 1; Som.notaPlanta(p.e.nota);
   const d = p.d, pct = Math.round(d.g * 100);
+  if (d.m) {
+    const el = mostraBolha(p.G.position.clone().add(V(0, 0.5, 0)), `<h4>${p.e.nome}</h4><p>Secou</p><div class="bolha-bts"><button class="bt forte" data-a="adubo">Virar adubo</button></div>`, 5);
+    el.querySelector('[data-a=adubo]').onclick = () => { fechaBolha(); viraAdubo(p); Som.plantar(); };
+    return;
+  }
+  p.pulo = 1; Som.notaPlanta(p.e.nota);
   if (d.g >= 1) {
     if (d.e === 'dente') { soprarDente(p); fechaBolha(); return; }
     const c = p.cabeca(V());
@@ -3063,9 +3188,17 @@ function tocaPlanta(p) {
     } else explode(c, ['#fff3a0', '#ffd84a', p.e.cor], 12, { vel: 0.5, vida: 1.2, tam: 0.07, grav: -0.1, forca: 2.5 });
     mostraBolha(c.clone().add(V(0, 0.25, 0)), `<h4>${p.e.nome}</h4><p>${p.e.semFlor ? 'Crescida' : 'Florida'}</p>`, 2);
   } else {
-    const sede = d.a < 0.02;
-    mostraBolha(p.G.position.clone().add(V(0, (p.m.hitY * 2 * p.sp + 0.15) * TAM, 0)),
-      `<h4>${p.e.nome}</h4><p>Crescendo · ${pct}% · ${sede ? 'com sede' : 'regada'}</p><div class="barra"><i style="width:${pct}%"></i></div>`, 3);
+    const sede = d.a < 0.02, fraca = (d.h ?? 1) < 0.6, f = fatorEstacao(p.e.prefere, estacao);
+    const est = f > 1 ? ' · adora o ' + NOME_ESTACAO[estacao].toLowerCase() : f < 1 ? ' · devagar no ' + NOME_ESTACAO[estacao].toLowerCase() : '';
+    const adubar = !d.ad && dados.adubo > 0 ? `<div class="bolha-bts"><button class="bt forte" data-a="adubar">Adubar (${dados.adubo})</button></div>` : '';
+    const el = mostraBolha(p.G.position.clone().add(V(0, (p.m.hitY * 2 * p.sp + 0.15) * TAM, 0)),
+      `<h4>${p.e.nome}</h4><p>Crescendo · ${pct}% · ${fraca ? 'murchando' : sede ? 'com sede' : 'regada'}${d.ad ? ' · adubada' : ''}${est}</p><div class="barra"><i style="width:${pct}%"></i></div>${adubar}`, adubar ? 5 : 3);
+    const b = el.querySelector('[data-a=adubar]');
+    if (b) b.onclick = () => {
+      d.ad = 1; dados.adubo--; fechaBolha(); Som.plantar(); p.pulo = 1;
+      explode(p.G.position.clone().add(V(0, 0.1, 0)), ['#6b4a30', '#9fd66a', '#e6ffd0'], 10, { normal: true, vel: 0.5, vida: 0.9, tam: 0.06, grav: 1, forca: 1.5 });
+      aviso('Adubada', p.e.nome + ' cresce duas vezes mais rápido', iconeAdubo()); salvar();
+    };
   }
 }
 function tocaDecor(o) {
@@ -3129,7 +3262,8 @@ function rega(p, comSom) {
 /* =========================================================
    Início
    ========================================================= */
-for (const d of dados.plantas) if (ESP[d.e]) plantas.push(new Planta(d));
+for (const d of dados.plantas) if (ESP[d.e]) { const p = new Planta(d); plantas.push(p); if (d.m) p.pintaSeca(); }
+dados.adubo = dados.adubo || 0; dados.hem = dados.hem || 'sul';
 for (const d of dados.decor || []) if (d.t === 'cristal' ? CRI[d.c] : DEC[d.t]) decors.push(new Decor(d));
 for (const g of dados.geodos || []) geodos.push(new Geodo(g.x, g.z));
 dados.espFlor = dados.espFlor || {}; dados.dicas = dados.dicas || {}; dados.cristais = dados.cristais || {}; dados.visitantes = dados.visitantes || { koi: true };
@@ -3139,14 +3273,15 @@ const resumoFora = (() => {
   let cresceram = 0, floresceram = 0, novos = 0;
   for (const p of plantas) {
     const d = p.d;
+    if (d.m) continue;
+    const r = cresceAusente(d.g, d.a, fora, taxaCresc(p), temAspersor(p) || !!p.e.agua), g0 = d.g;
     if (d.g < 1) {
-      const taxa = VEL_CRESC / (p.e.min * 60), comAgua = Math.min(fora, d.a * 1500), g0 = d.g;
-      d.g = Math.min(1, d.g + comAgua * taxa + (fora - comAgua) * taxa * 0.35);
+      d.g = r.g;
       if (d.g > g0 + 0.01) cresceram++;
       if (d.g >= 1 && !d.f) { floresceu(p, true); floresceram++; }
       p.visual();
     }
-    d.a = Math.max(0, d.a - fora / 1500);
+    d.a = r.a;
   }
   for (let i = 0, n = Math.floor(fora / 1800); i < n; i++) if (novoGeodo()) novos++;
   return { cresceram, floresceram, novos };
@@ -3187,6 +3322,13 @@ function aplicaQualidade(n) {
   sombraCada = P.sombraCada; renderer.shadowMap.autoUpdate = sombraCada === 1;
   redimensiona();
 }
+$('cadHem').value = dados.hem;
+$('cadHem').addEventListener('change', e => {
+  dados.hem = e.target.value;
+  if (!_qs.get('estacao')) estacao = estacaoDe(new Date(), dados.hem);
+  dados.ultEst = estacao; aplicaEstacao(); salvar(); desenhaCaderno();
+  aviso(NOME_ESTACAO[estacao] + ' no jardim', TEXTO_ESTACAO[estacao], iconeClima(estacao === 'inverno' ? 'geada' : 'limpo'));
+});
 $('cadQualidade').value = escolhaQ;
 $('cadQualidade').addEventListener('change', e => {
   escolhaQ = e.target.value; gravaEscolha(escolhaQ);
@@ -3194,7 +3336,7 @@ $('cadQualidade').addEventListener('change', e => {
 });
 // ?fps mostra um painel com desempenho; __jardim serve aos testes automáticos.
 const painelFps = /[?&]fps/.test(location.search) ? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'painelFps' })) : null;
-window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade };
+window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade, plantas: () => plantas.map(p => p.d), dados: () => dados, tempo: () => U.tempo.value };
 renderer.info.autoReset = false;
 
 window.addEventListener('resize', redimensiona);
@@ -3237,6 +3379,8 @@ $('entrar').addEventListener('click', () => {
       aviso('Enquanto você esteve fora', partes.join(' · ') || 'O jardim descansou', iconeEspecie('margarida'));
       if (resumoFora.novos) setTimeout(() => aviso('Algo brilha na terra', 'Toque para desenterrar', iconeCristal(CRI.quartzo)), 1400);
     } else aviso('Bem-vindo', dados.floridas || dados.dicas.semeou ? 'Seu jardim estava esperando' : 'Esta ilhota agora é sua', iconeEspecie('margarida'));
+    if (dados.ultEst !== estacao) { dados.ultEst = estacao; setTimeout(() => aviso(NOME_ESTACAO[estacao] + ' no jardim', TEXTO_ESTACAO[estacao], iconeClima(estacao === 'inverno' ? 'geada' : 'limpo')), 2000); }
+    if (clima === 'seca' || clima === 'geada') setTimeout(avisaClima, 3400);
     if (novasOffline.length) setTimeout(() => aviso('Nova semente', novasOffline.join(', '), iconeEspecie('lavanda')), 2800);
     avisosGuardados.splice(0).forEach((a, i) => setTimeout(() => aviso(...a), 4200 + i * 1500));
     atualizaDica();
@@ -3344,7 +3488,7 @@ function quadro() {
     ultTexto = t;
     const hh = Math.floor(hora), mm = Math.floor((hora - hh) * 60);
     $('relogio').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
-    $('diaN').textContent = 'Dia ' + diaN();
+    $('diaN').textContent = NOME_ESTACAO[estacao] + ' · Dia ' + diaN();
     const ec = estadoClima() + (noite > 0.5 ? 'n' : 'd');
     if (ec !== climaTexto) { climaTexto = ec; $('icoClima').innerHTML = iconeClima(estadoClima()); }
   }

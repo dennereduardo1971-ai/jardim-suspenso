@@ -1,7 +1,7 @@
 // Save versionado: cada mudança de formato ganha uma migração, assim nenhum jardim se perde.
 
 export const CHAVE = 'jardim-suspenso.v1';
-export const VERSAO_ATUAL = 1;
+export const VERSAO_ATUAL = 2;
 
 export interface PlantaSalva { e: string; x: number; z: number; g: number; a: number; s: number; f: boolean; [k: string]: unknown }
 export interface DecorSalva { t: string; x: number; z: number; r: number; [k: string]: unknown }
@@ -19,7 +19,13 @@ export interface Dados {
 type Migracao = (d: Record<string, unknown>) => Record<string, unknown>;
 
 // MIGRACOES[n] leva um save da versão n para n + 1.
-export const MIGRACOES: Record<number, Migracao> = {};
+export const MIGRACOES: Record<number, Migracao> = {
+  // v2 (Fase 2): hemisfério das estações, adubo e saúde das plantas.
+  1: d => ({
+    ...d, hem: d.hem ?? 'sul', adubo: d.adubo ?? 0,
+    plantas: (d.plantas as PlantaSalva[]).map(p => ({ ...p, h: p.h ?? 1 })),
+  }),
+};
 
 export function valido(d: unknown): d is Dados {
   if (!d || typeof d !== 'object') return false;

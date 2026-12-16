@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { carrega, CHAVE, exportaTexto, importaTexto, migra, type Dados } from '../src/core/save';
 
-const base = (v = 1): Dados => ({ v, criado: 1, visto: 2, plantas: [{ e: 'margarida', x: 0, z: 0, g: 1, a: 1, s: 1, f: true }], decor: [], geodos: [] });
+const base = (v = 2): Dados => ({ v, criado: 1, visto: 2, plantas: [{ e: 'margarida', x: 0, z: 0, g: 1, a: 1, s: 1, f: true }], decor: [], geodos: [] });
 const memoria = (inicial: Record<string, string> = {}) => {
   const m = new Map(Object.entries(inicial));
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
@@ -16,6 +16,11 @@ describe('save', () => {
     expect(migra(null)).toBeNull();
     expect(migra({ v: 1 })).toBeNull();
     expect(migra(base(99))).toBeNull();
+  });
+
+  it('migra v1 para v2 preservando a ilha', () => {
+    const v1 = { v: 1, criado: 1, visto: 2, floridas: 5, plantas: [{ e: 'tulipa', x: 1, z: 2, g: 0.5, a: 1, s: 9, f: false }], decor: [], geodos: [] };
+    expect(migra(v1)).toMatchObject({ v: 2, floridas: 5, hem: 'sul', adubo: 0, plantas: [{ e: 'tulipa', x: 1, g: 0.5, h: 1 }] });
   });
 
   it('aplica migrações em cadeia', () => {

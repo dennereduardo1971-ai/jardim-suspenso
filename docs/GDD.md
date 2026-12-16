@@ -1,0 +1,145 @@
+# Jardim Suspenso — Game Design Document
+
+> Nome provisório (será trocado depois). Definido em entrevista de 20 rodadas, dez/2026.
+
+## 1. Visão
+Jogo **cozy** de jardinagem num **arquipélago de ilhas flutuantes**, para **gamers casuais**, no **celular e no computador por igual**. Escala "gigante" em quatro eixos: mais conteúdo, mundo maior, sistemas mais profundos e visual mais polido, **sem perder eficiência**.
+
+Pilares: calma · descoberta/coleção · mundo vivo que reage ao tempo real · leveza técnica.
+
+## 2. Estado atual (v1)
+- `index.html` único (~3.500 linhas), three.js r128 via CDN, sem build, save em `localStorage` (`jardim-suspenso.v1`).
+- 11 plantas, 8 visitantes, 16 cristais, decoração, dia/noite pelo relógio, chuva/neblina/arco-íris, áudio procedural, bloom.
+
+## 3. Mundo
+- **Arquipélago**: a ilha atual vira a **ilha inicial** (save migrado).
+- Câmera livre (padrão) + **personagem opcional** (ver §6).
+- **Estações pelo calendário real** (hemisfério configurável).
+- **Desbloqueio de ilhas misto**: progresso, moeda (pontes), estação/evento.
+- **Restaurar ilhas**: ilhas áridas que voltam a florescer.
+
+### Biomas (cada um com criatura mítica, mitologia mundial misturada)
+| Bioma | Criatura mítica (exemplo) | Habilidade única |
+|---|---|---|
+| Floresta | Kodama (JP) | Revela plantas escondidas |
+| Cerrado | Curupira (BR) | Protege plantas de pragas |
+| Deserto | Fênix (greco-egípcia) | Revive planta morta 1×/dia |
+| Gelo | Kitsune de nove caudas (JP) | Aquece canteiros contra geada |
+| Cogumelos | Mariposa lunar (inventada) | Brilho noturno atrai raros |
+| Noite estrelada | Tanuki (JP) | Sorte em geodos |
+| Lagos | Iara (BR) | Carpas e pesca melhores |
+| Nuvens | Dragão de nuvem (CN) | Chama chuva sob demanda |
+| Vulcão adormecido | Salamandra (europeia) | Terreno fértil de cinzas |
+| Recife flutuante | Kappa (JP) | Plantas aquáticas crescem mais |
+| Bosque de cristal | Qilin (CN) | Mutações genéticas mais frequentes |
+| Pomar ancestral | Dríade (GR) | Frutos em dobro |
+| Ilha dos ventos | Garuda (IN) | Sementes viajam entre ilhas |
+| Jardim de outono | Fada-raposa (inventada) | Folhas viram adubo |
+| Ilha-arco-íris | Unicórnio (europeu) | Hibridização de cores raras |
+| Ilha do relógio | Tartaruga cósmica (IN/CN) | Acelera tempo de uma planta |
+
+Criaturas são **avatares editáveis** liberados por condição (ex.: restaurar o bioma, completar página do álbum).
+
+## 4. Plantas
+- **30 a 50 espécies** detalhadas: flores atuais + frutas/hortaliças, árvores grandes (ipê, cerejeira, baobá), aquáticas, suculentas, fantásticas (brilham, flutuam, cantam).
+- **Genética**: polinização (por abelhas/borboletas ou manual) gera **híbridos de cor e forma** (genes: cor primária/secundária, tamanho, nº de pétalas, padrão, brilho). Herança mendeliana simples + mutação rara.
+- **Podem morrer**; ao morrer **viram adubo ou semente** (suavização cozy).
+- **Plantas musicais**: tocam notas e formam melodias.
+
+## 5. Fauna e ecossistema
+- Muitas espécies novas por bioma, algumas raras e **visitantes lendários** (1×/mês).
+- **Ecossistema real**: abelhas polinizam, pássaros espalham sementes, sapos comem pragas.
+- **Bichos fiéis**: alguns se mudam para a ilha e ganham nome.
+- Sem NPCs com diálogo; **sem história** (sandbox pura).
+
+## 6. Personagem (opcional)
+- Espírito/criatura mítica, escolhida entre as liberadas; cores e acessórios editáveis.
+- Ações: andar, **regar e plantar de perto**, **pescar no lago** (minijogo calmo), **sentar e contemplar**.
+- Controles: **tocar para andar** + **joystick virtual** (jogador escolhe); teclado/mouse no PC.
+
+## 7. Economia e progressão
+- **Moeda**: pétalas (colheita, missões).
+- **Ingredientes de crafting**: frutos, água, fibras, cinzas, orvalho.
+- **Colheita** → **receitas** (livro colecionável) e **comedouros** para atrair visitantes.
+- **Ferramentas com upgrades**: regador, pá, tesoura de poda, rede, vara de pesca.
+- **Regador automático** e outros itens cuidam da ilha na ausência.
+- **Metas**: completar o álbum, restaurar ilhas, missões diárias/semanais, conquistas.
+- **Cristais**: mantidos como estão (16, coleção + geodos).
+
+## 8. Decoração e construção
+- Estruturas: estufa, gazebo, ponte, moinho, torre.
+- **Moldar terreno**: cavar lagos, morros, caminhos.
+- Mobiliário e luzes; **temas** (japonês, rústico, místico).
+
+## 9. Clima, tempo e eventos
+- Dia/noite e estações pelo relógio real.
+- **Clima afeta o jogo**: chuva rega, seca exige cuidado, geada mata espécies sensíveis.
+- Eventos: **datas reais** (festa junina, Natal, Hanami, Halloween), **fenômenos raros** (eclipse, meteoros, aurora, lua cheia), visitantes lendários.
+
+## 10. Visual
+- Estilo **estilizado pintado** (aquarela, original).
+- Prioridades: **água e cachoeiras** caindo das ilhas, **vento e grama densa**, **luz e céu** (nuvens volumétricas, auroras, estrelas).
+- Qualidade **automática por FPS + menu manual** (baixa/média/alta).
+- Assets **mistos**: plantas procedurais (necessário para genética), criaturas modeladas em GLB.
+
+## 11. Áudio
+- **Trilha gravada** (gerada pelo Gemini; ver `docs/TRILHA.md`): por bioma, estação e hora.
+- **SFX gravados** com som 3D posicional.
+- Plantas musicais mantêm síntese procedural.
+
+## 12. Interface
+- Estilo **livro/diário de jardinagem** ilustrado.
+- **Onboarding** por dicas nas páginas do diário.
+- Idiomas: **PT + EN**.
+- Acessibilidade: daltônico, tamanho de texto, reduzir movimento, jogar com uma mão.
+- Bem-estar: **modo respiração**, **modo foto** (filtros, salvar/compartilhar).
+
+## 13. Social
+- Visitar ilhas de amigos (link, somente leitura).
+- Trocar sementes/presentes (híbridos).
+- Compartilhar foto.
+
+## 14. Save (decisão técnica)
+1. **Agora**: `localStorage`/IndexedDB com **esquema versionado + migrações** (v1 → v2 preserva a ilha) e **exportar/importar arquivo**.
+2. **Fase social**: backend leve (Supabase ou Firebase) com **login opcional** para sincronizar PC↔celular, visitas e trocas. Sem login, o jogo segue 100% local.
+
+## 15. Monetização
+Gratuito; **cosméticos opcionais** (temas de decoração, skins de criatura). Nada pay-to-win.
+
+## 16. Arquitetura técnica
+- **Vite + TypeScript + three.js atual**, módulos ES, deploy automático no GitHub Pages (Actions).
+- **PWA**: cache offline + **notificações gentis opcionais**.
+- Carregamento **por bioma** (code-splitting + assets sob demanda). Sem limite rígido de tamanho, mas mira em início rápido.
+- Desempenho: `InstancedMesh` para grama/flores, LOD, pooling de partículas, qualidade adaptativa.
+- Qualidade: **Vitest** (crescimento, genética, save), **Playwright** (screenshots), **orçamento de FPS/draw calls** no CI.
+
+Estrutura alvo:
+```
+src/
+  core/      (loop, tempo real, rng, save+migrações, i18n, qualidade)
+  mundo/     (ilha, terreno, água, céu, clima, estações, arquipélago)
+  plantas/   (espécies, genética, modelos procedurais)
+  fauna/     (visitantes, ecossistema, criaturas míticas)
+  jogador/   (câmera, avatar, controles)
+  economia/  (inventário, crafting, receitas, missões)
+  audio/     (trilha, sfx 3D, síntese)
+  ui/        (diário, hud, foto, acessibilidade)
+```
+
+## 17. Roadmap (fases jogáveis)
+| Fase | Entrega |
+|---|---|
+| 0 | Migração Vite + TS + three.js atual, jogo idêntico, deploy CI, save versionado |
+| 1 | Visual pintado, água/cachoeiras, céu/nuvens, grama densa, qualidade adaptativa |
+| 2 | Estações reais, clima com efeito, morte→adubo, regador automático |
+| 3 | Genética e polinização, álbum com fatos reais, 30+ plantas |
+| 4 | Economia: pétalas, colheita, crafting, receitas, ferramentas |
+| 5 | Arquipélago: 4 primeiros biomas, pontes, restauração de ilhas |
+| 6 | Personagem/criaturas míticas, pesca, contemplar |
+| 7 | Fauna ampliada, ecossistema, bichos fiéis, lendários |
+| 8 | Construção, terreno, temas de decoração |
+| 9 | Trilha e SFX gravados, som 3D, plantas musicais |
+| 10 | UI diário completa, PT/EN, acessibilidade, respiração, foto |
+| 11 | PWA, notificações, eventos sazonais, missões e conquistas |
+| 12 | Social (sync, visitas, trocas) e cosméticos |
+| 13+ | Biomas restantes e novas espécies |

@@ -6,6 +6,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from './render/BloomV1.js';
 import { carrega, grava, exportaTexto, importaTexto } from './core/save';
 import { ITENS, RECEITAS, FERRAMENTAS, colhe, fazer, vende, soma, podeFazer, nomeReceita, valorFerramenta, proximoNivel, COLHEITA } from './economia/economia';
+import { BIOMAS, faltaPonte, avancaRestauro, relativa } from './mundo/arquipelago';
 import { genomaSelvagem, fenotipo, cruza, chaveFenotipo, descreve } from './plantas/genetica';
 import { estacaoDe, fatorEstacao, sorteiaClima, evaporacao, passoSaude, cresceAusente, NOME_ESTACAO } from './mundo/estacoes';
 import { shaderPintura } from './render/pintura';
@@ -228,7 +229,7 @@ const CRI = Object.fromEntries(CRISTAIS.map(c => [c.id, c]));
 function novoJardim() {
   const agora = Date.now();
   return {
-    v: 4, hem: 'sul', adubo: 0, sementes: [], fenos: {}, petalas: 0, cesta: {}, receitas: {}, ferr: { regador: 1, tesoura: 1, cesto: 1 }, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
+    v: 5, ilhaAtual: 'jardim', ilhas: {}, pontes: [], hem: 'sul', adubo: 0, sementes: [], fenos: {}, petalas: 0, cesta: {}, receitas: {}, ferr: { regador: 1, tesoura: 1, cesto: 1 }, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
     cristais: {}, visitantes: { koi: true }, dicas: {}, som: true, musica: true, proxGeodo: 200,
     plantas: [
       { e: 'cerejeira', x: -2.5, z: -2.3, g: 1, a: 1, s: 1234567, f: true },
@@ -253,6 +254,11 @@ function novoJardim() {
 }
 let dados;
 dados = carrega(novoJardim);
+// Ilha em que o jogador está. As outras ficam guardadas em dados.ilhas e aparecem ao longe.
+dados.ilhaAtual = BIOMAS[dados.ilhaAtual] ? dados.ilhaAtual : 'jardim'; dados.ilhas = dados.ilhas || {}; dados.pontes = dados.pontes || [];
+const ILHA = BIOMAS[dados.ilhaAtual];
+const infoIlha = id => dados.ilhas[id] || (dados.ilhas[id] = { rest: id === 'jardim' ? 1 : 0 });
+const restauradas = () => Object.keys(BIOMAS).filter(id => infoIlha(id).rest >= 1);
 let importando = false; // ao importar, nada pode gravar por cima antes do reload
 function salvar() {
   if (importando) return;
@@ -290,7 +296,7 @@ const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1400);
 scene.fog = new THREE.Fog(0xffffff, 90, 420);
 const U = { tempo: { value: 0 }, escala: { value: 500 }, aurora: { value: 0 } };
 // Tinta da estação (grama e terra) e geada
-const U_EST = { cor: { value: new THREE.Vector3(1, 1, 1) }, geada: { value: 0 } };
+const U_EST = { cor: { value: new THREE.Vector3(1, 1, 1) }, geada: { value: 0 }, seco: { value: 0 } };
 
 
 const GLSL_RUIDO = `
@@ -560,8 +566,9 @@ const MAT = {
 /* =========================================================
    A ilha
    ========================================================= */
-function raioIlha(th) { return 6.9 + 0.55 * Math.sin(3 * th + 0.8) + 0.3 * Math.sin(5 * th + 2.1) + 0.18 * Math.sin(9 * th + 0.3); }
-const LAGO = { x: 2.7, z: 2.2, r: 1.85 };
+function raioDe(b, th) { return b.escala * (6.9 + 0.55 * Math.sin(3 * th + 0.8 + b.fase) + 0.3 * Math.sin(5 * th + 2.1 + b.fase * 1.7) + 0.18 * Math.sin(9 * th + 0.3 + b.fase * 2.3)); }
+function raioIlha(th) { return raioDe(ILHA, th); }
+const LAGO = ILHA.lago;
 const NIVEL = -0.12;
 const dirC = new THREE.Vector2(LAGO.x, LAGO.z).normalize();
 const RC = raioIlha(Math.atan2(LAGO.z, LAGO.x));
@@ -577,8 +584,7 @@ function canalCalc(x, z) {
 function hTerreno(x, z) {
   const r = Math.hypot(x, z), R = raioIlha(Math.atan2(z, x)), e = r / R;
   let h = 0.22 * (1 - e * e) + 0.14 * ruido(x * 0.42 + 3.1, z * 0.42 - 1.7) + 0.05 * ruido(x * 1.4, z * 1.4);
-  h += 1.05 * Math.exp(-((x + 2.5) ** 2 + (z + 2.3) ** 2) / 4.6);
-  h += 0.4 * Math.exp(-((x - 3.0) ** 2 + (z + 2.8) ** 2) / 2.6);
+  for (const [mx, mz, ma, ml] of ILHA.morros) h += ma * Math.exp(-((x - mx) ** 2 + (z - mz) ** 2) / ml);
   const dl = Math.hypot(x - LAGO.x, z - LAGO.z) / LAGO.r;
   h = lerp(h, -0.62, 1 - suave((dl - 0.2) / 1.0));
   canalCalc(x, z);
@@ -592,9 +598,9 @@ function dentroDaIlha(x, z, margem) { const r = Math.hypot(x, z); return r < rai
 const NR = 38, NS = 150;
 function corTerreno(c, x, y, z) {
   const n = ruido(x * 0.8 + 11, z * 0.8 - 5) * 0.5 + 0.5, n2 = ruido(x * 2.5, z * 2.5) * 0.5 + 0.5;
-  c.copy(lin('#4c8c38')).lerp(lin('#78b352'), n).lerp(lin('#3c7430'), n2 * 0.35);
+  c.copy(lin(ILHA.verde[0])).lerp(lin(ILHA.verde[1]), n).lerp(lin(ILHA.verde[2]), n2 * 0.35);
   const e = Math.hypot(x, z) / raioIlha(Math.atan2(z, x));
-  if (e > 0.8) c.lerp(lin('#8ea556'), suave((e - 0.8) / 0.2) * 0.35);
+  if (e > 0.8) c.lerp(lin(ILHA.borda), suave((e - 0.8) / 0.2) * 0.35);
   const dl = Math.hypot(x - LAGO.x, z - LAGO.z) / LAGO.r;
   canalCalc(x, z);
   const perto = Math.max(1 - suave((dl - 0.9) / 0.4), 1 - suave((_cd - 0.5) / 0.3));
@@ -628,9 +634,10 @@ const terreno = (() => {
     g.setIndex(idx); g.computeVertexNormals();
   }
   MAT.terreno.onBeforeCompile = sh => {
-    sh.uniforms.uEstCor = U_EST.cor; sh.uniforms.uGeada = U_EST.geada;
-    sh.fragmentShader = 'uniform vec3 uEstCor; uniform float uGeada;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.uniforms.uEstCor = U_EST.cor; sh.uniforms.uGeada = U_EST.geada; sh.uniforms.uSeco = U_EST.seco;
+    sh.fragmentShader = 'uniform vec3 uEstCor; uniform float uGeada; uniform float uSeco;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { float verde = clamp((vColor.g - max(vColor.r, vColor.b)) * 6.0, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.5, 1.12, 0.65), uSeco * verde);
         diffuseColor.rgb *= mix(vec3(1.0), uEstCor, verde); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.98), uGeada * 0.55 * verde); }`);
   };
   const m = new THREE.Mesh(g, MAT.terreno);
@@ -852,8 +859,9 @@ const matRiacho = matFluxo(1.3, 0), matQueda = matFluxo(2.4, 1), matQueda2 = mat
 const gramaMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, envMapIntensity: 0.8 });
 const U_VENTO = { value: 1 };
 gramaMat.onBeforeCompile = sh => {
-  sh.uniforms.uTempo = U.tempo; sh.uniforms.uVento = U_VENTO; sh.uniforms.uEstCor = U_EST.cor; sh.uniforms.uGeada = U_EST.geada;
-  sh.fragmentShader = 'uniform vec3 uEstCor; uniform float uGeada; varying float vAltF;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  sh.uniforms.uTempo = U.tempo; sh.uniforms.uVento = U_VENTO; sh.uniforms.uEstCor = U_EST.cor; sh.uniforms.uGeada = U_EST.geada; sh.uniforms.uSeco = U_EST.seco;
+  sh.fragmentShader = 'uniform vec3 uEstCor; uniform float uGeada; uniform float uSeco; varying float vAltF;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.45, 1.1, 0.62), uSeco);
     diffuseColor.rgb *= uEstCor; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.98), uGeada * (0.25 + 0.5 * vAltF));`);
   sh.vertexShader = 'uniform float uTempo; uniform float uVento; varying float vAltF;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
     #include <begin_vertex>
@@ -868,7 +876,7 @@ gramaMat.onBeforeCompile = sh => {
 };
 const grama = (() => {
   const pos = [], nor = [], col = [], idx = [];
-  const cb = lin('#2a5f27'), cm = lin('#4c9040'), cp = lin('#a6d670');
+  const cb = lin(ILHA.grama[0]), cm = lin(ILHA.grama[1]), cp = lin(ILHA.grama[2]);
   [[0, 1.0, 0], [2.1, 0.8, 0.05], [4.2, 0.65, -0.05]].forEach(([a, h, d]) => {
     const base = pos.length / 3, w = 0.032, ca = Math.cos(a), sa = Math.sin(a);
     [[-w, 0, 0], [w, 0, 0], [-w * 0.62, 0.5 * h, 0.035], [w * 0.62, 0.5 * h, 0.035], [0, h, 0.1]].forEach(([x, y, z], i) => {
@@ -905,10 +913,10 @@ const grama = (() => {
   return m;
 })();
 // Florzinhas no meio da grama
-(() => {
+const florzinhas = (() => {
   const N = 240, m = new THREE.InstancedMesh(GEO.esferaP, new THREE.MeshStandardMaterial({ roughness: 0.6 }), N);
   m.frustumCulled = false;
-  const cores = ['#ffffff', '#fff3a8', '#f4c6e4', '#cdbaf5', '#ffffff'];
+  const cores = ILHA.florzinhas;
   let n = 0, tent = 0;
   while (n < N && tent < N * 10) {
     tent++;
@@ -918,8 +926,9 @@ const grama = (() => {
     _o.position.set(x, h + 0.16 + Math.random() * 0.14, z); _o.rotation.set(0, 0, 0); _o.scale.set(0.034, 0.02, 0.034); _o.updateMatrix();
     m.setMatrixAt(n, _o.matrix); m.setColorAt(n, lin(escolhe(cores))); n++;
   }
-  m.count = n;
+  m.count = n; m.userData.total = n;
   scene.add(m);
+  return m;
 })();
 
 /* ---------- Nuvens em volta e ilhotas soltas ---------- */
@@ -1901,7 +1910,7 @@ function poliniza(b, p) {
     aviso('Polinização', (v ? v.nome : 'Um bicho') + ' cruzou ' + p.e.nome.toLowerCase() + ' · semente nova', iconeEspecie(p.d.e, fenotipo(sem.g).cor));
   }
 }
-function taxaCresc(p) { return VEL_CRESC * fatorEstacao(p.e.prefere, estacao) * (p.d.ad ? 2 : 1) / (p.e.min * 60); }
+function taxaCresc(p) { return VEL_CRESC * (ILHA.nativas.includes(p.e.id) ? 1.5 : 1) * fatorEstacao(p.e.prefere, estacao) * (p.d.ad ? 2 : 1) / (p.e.min * 60); }
 function protegida(p) {
   if (clima !== 'geada') return false;
   return decors.some(o => o.luz && o.aceso && Math.hypot(o.d.x - p.d.x, o.d.z - p.d.z) < 1.8);
@@ -1935,6 +1944,7 @@ function viraAdubo(p) {
 }
 function floresceu(p, silencioso) {
   p.d.f = true;
+  restaura(p, silencioso);
   if (p.fen) {
     const k = chaveFenotipo(p.fen), lista = dados.fenos[p.d.e] || (dados.fenos[p.d.e] = []);
     if (!lista.includes(k)) {
@@ -3417,6 +3427,8 @@ function raio(x, y) {
   for (const g of geodos) alvos.push(g.hit);
   for (const b of bichos) if (!b.morto && b.G.visible) alvos.push(b.hit);
   for (const n of nuvens3d) if (n.m.visible) alvos.push(n.m);
+  for (const il of ilhasLonge) alvos.push(il.hit);
+  for (const k in pontes) alvos.push(pontes[k]);
   return ray.intersectObjects(alvos, false);
 }
 function pontoChao(x, y) { const h = raio(x, y).find(k => k.object === terreno || k.object === lago); return h ? h.point : null; }
@@ -3479,6 +3491,7 @@ function toqueEm(x, y) {
   let h = hits[0];
   const bicho = hits.find(k => tipoDe(k) === 'bicho');
   if (bicho && bicho.distance < h.distance + 1) h = bicho;
+  if (tipoDe(h) === 'ilha') return tocaIlha(h.object.userData.id);
   if (ferramenta === 'semear') return semearEm(hits);
   if (ferramenta === 'regar') { const p = tipoDe(h) === 'planta' ? h.object.userData.obj.G.position.clone() : (pontoChao(x, y) || h.point); return rega(p, true); }
   if (ferramenta === 'decorar') return decorarEm(hits, h);
@@ -3695,6 +3708,140 @@ const resumoFora = (() => {
   return { cresceram, floresceram, novos };
 })();
 
+
+/* =========================================================
+   Arquipélago: ilhas ao longe, pontes, viagem e restauração
+   ========================================================= */
+function restAtual() { return infoIlha(ILHA.id).rest; }
+function aplicaRestauro() {
+  U_EST.seco.value = (1 - restAtual()) * 0.85;
+  grama.count = Math.round(grama.userData.total * perfil(nivelQ, window.devicePixelRatio || 1).grama * (0.3 + 0.7 * restAtual()));
+  florzinhas.visible = restAtual() > 0.55;
+}
+function restaura(p, silencioso) {
+  const info = infoIlha(ILHA.id);
+  if (info.rest >= 1) return;
+  const antes = info.rest;
+  info.rest = avancaRestauro(info.rest, ILHA.nativas.includes(p.e.id));
+  if (silencioso) return; // no carregamento, aplicaRestauro roda depois da qualidade
+  aplicaRestauro();
+  if (info.rest >= 1) {
+    dados.petalas += 200; atualizaPetalas();
+    setTimeout(() => { aviso('Ilha restaurada', ILHA.nome + ' voltou a florescer · +200 pétalas', iconeEspecie(ILHA.nativas[0])); Som.desbloqueio(); }, 1800);
+    explode(V(0, 2, 0), ['#9ff0b0', '#ffffff', '#fff3a0'], 40, { vel: 2, vida: 2, tam: 0.12, grav: 0.4 });
+  } else if (Math.floor(antes * 4) < Math.floor(info.rest * 4)) {
+    setTimeout(() => aviso('A ilha está voltando', ILHA.nome + ' · ' + Math.round(info.rest * 100) + '% restaurada', iconeEspecie(ILHA.nativas[0])), 1800);
+  }
+}
+// Modelo simples de uma ilha vista de longe (um só desenho por ilha)
+function modeloIlhaLonge(b) {
+  const k = new Kit(), r = aleat(Math.floor(b.fase * 1000) + 7), seca = infoIlha(b.id).rest < 1;
+  const cor = i => seca ? ['#9a8a5a', '#b8a46a', '#8a7a4e'][i] : b.verde[i];
+  const topo = new THREE.CircleGeometry(1, 40, 0, TAU);
+  const P = topo.attributes.position;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), th = Math.atan2(y, x), s = raioDe(b, th); P.setXY(i, x * s, y * s); }
+  k.add(topo, (lx, ly) => grad(cor(2), cor(1), ruido(lx * 0.5, ly * 0.5) * 0.5 + 0.5), M(0, 0, 0, -Math.PI / 2, 0, 0)); topo.dispose();
+  const baixo = new THREE.ConeGeometry(1, 1, 40, 5, true);
+  const Q = baixo.attributes.position;
+  for (let i = 0; i < Q.count; i++) { const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i), th = Math.atan2(z, x), s = raioDe(b, th) * (1 + 0.08 * ruido(x * 3, y * 4 + z)); Q.setXYZ(i, x * s, y * 7, z * s); }
+  k.add(baixo, (lx, ly) => jit(ESTRATOS[((Math.floor(-ly * 2.5) % 6) + 6) % 6], 0.15, Math.floor(-ly * 4)), M(0, -3.5, 0, Math.PI, 0, 0)); baixo.dispose();
+  k.add(new THREE.CircleGeometry(b.lago.r, 24), '#3f8fa0', M(b.lago.x, 0.04, b.lago.z, -Math.PI / 2, 0, 0));
+  const nArv = seca ? 2 : 6;
+  for (let i = 0; i < nArv; i++) {
+    const a = r() * TAU, d = 1.5 + r() * 3.5, x = Math.cos(a) * d * b.escala, z = Math.sin(a) * d * b.escala;
+    if (Math.hypot(x - b.lago.x, z - b.lago.z) < b.lago.r + 0.6) continue;
+    tronco(k, V(x, 0, z), V(x, 1.2, z), 0.12, 0.08, '#5e3f36', 5);
+    k.add(GEO.icosa1, seca ? '#8a7a52' : escolhe(b.florzinhas.concat(b.verde[1], b.verde[0])), M(x, 1.6, z, r(), r(), 0, 0.8, 0.7, 0.8), true);
+  }
+  return k.build();
+}
+const ilhasLonge = [];
+for (const b of Object.values(BIOMAS)) {
+  if (b.id === ILHA.id) continue;
+  const [x, y, z] = relativa(ILHA, b);
+  const m = new THREE.Mesh(modeloIlhaLonge(b), MAT.solido);
+  m.position.set(x, y, z); m.receiveShadow = false;
+  const hit = new THREE.Mesh(GEO.hit, MAT.hit); hit.scale.set(7 * b.escala, 4, 7 * b.escala); hit.position.y = -1;
+  hit.userData = { tipo: 'ilha', id: b.id }; m.add(hit);
+  scene.add(m);
+  ilhasLonge.push({ b, m, hit, y, fase: Math.random() * TAU });
+}
+// Ponte de corda: tábuas penduradas entre a beira desta ilha e a outra
+function pontePara(b) {
+  const [x, y, z] = relativa(ILHA, b), th = Math.atan2(z, x);
+  const ini = V(Math.cos(th) * (raioIlha(th) - 0.4), 0, Math.sin(th) * (raioIlha(th) - 0.4));
+  ini.y = hTerreno(ini.x, ini.z) + 0.02;
+  const thB = th + Math.PI, fim = V(x + Math.cos(thB) * (raioDe(b, thB) - 0.6), y + 0.05, z + Math.sin(thB) * (raioDe(b, thB) - 0.6));
+  const k = new Kit(), dir = V().subVectors(fim, ini), L = dir.length(), lado = V(-dir.z, 0, dir.x).normalize(), N = Math.round(L / 0.42);
+  const ponto = t => V().lerpVectors(ini, fim, t).add(V(0, -Math.sin(t * Math.PI) * L * 0.07, 0));
+  let ant = null;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, p = ponto(t), q = ponto(Math.min(1, t + 0.01)), fr = V().subVectors(q, p).normalize();
+    k.add(GEO.caixa, jit('#9a6a45', 0.2, i), MB(p, fr, UP, 0.95, 0.05, 0.26), true);
+    for (const l of [-1, 1]) {
+      const c = p.clone().addScaledVector(lado, 0.5 * l).add(V(0, 0.5, 0));
+      if (ant) tronco(k, ant[l < 0 ? 0 : 1], c, 0.018, 0.018, '#c9b48a', 4);
+      if (i % 5 === 0) tronco(k, p.clone().addScaledVector(lado, 0.48 * l), c, 0.03, 0.03, '#7a5236', 5);
+    }
+    ant = [p.clone().addScaledVector(lado, -0.5).add(V(0, 0.5, 0)), p.clone().addScaledVector(lado, 0.5).add(V(0, 0.5, 0))];
+  }
+  const m = new THREE.Mesh(k.build(), MAT.solido); m.castShadow = false; m.receiveShadow = true;
+  m.userData = { tipo: 'ilha', id: b.id };
+  scene.add(m);
+  return m;
+}
+const pontes = {};
+function desenhaPontes() {
+  for (const b of Object.values(BIOMAS)) {
+    if (b.id === ILHA.id || pontes[b.id]) continue;
+    // Toda ponte sai da Ilha do Jardim; das outras ilhas, só a ponte de volta
+    const ligada = ILHA.id === 'jardim' ? dados.pontes.includes(b.id) : b.id === 'jardim';
+    if (ligada) pontes[b.id] = pontePara(b);
+  }
+}
+desenhaPontes();
+function tocaIlha(id) {
+  const b = BIOMAS[id], aberta = id === 'jardim' || dados.pontes.includes(id), info = infoIlha(id);
+  const il = ilhasLonge.find(o => o.b.id === id), pos = il ? il.m.position.clone().add(V(0, 2.5, 0)) : V(0, 2, 0);
+  const rest = id === 'jardim' ? '' : ` · ${Math.round(info.rest * 100)}% restaurada`;
+  const nativas = b.nativas.slice(0, 4).map(e => ESP[e].nome.toLowerCase()).join(', ');
+  let corpo, bt = '';
+  if (aberta) { corpo = `${b.texto}${rest}`; bt = `<button class="bt forte" data-a="ir">Viajar</button>`; }
+  else {
+    const falta = faltaPonte(b, dados.floridas, dados.petalas, restauradas());
+    corpo = `${b.texto} Nativas crescem mais rápido: ${nativas}.`;
+    bt = falta ? `<p class="falta-ponte">${falta}</p>` : `<button class="bt forte" data-a="ponte">Construir ponte · ${b.ponte.custo} pétalas</button>`;
+  }
+  const el = mostraBolha(pos, `<h4>${b.nome}</h4><p>${corpo}</p><div class="bolha-bts">${bt}<button class="bt" data-a="x">Fechar</button></div>`, 8);
+  el.querySelector('[data-a=x]').onclick = fechaBolha;
+  const bp = el.querySelector('[data-a=ponte]');
+  if (bp) bp.onclick = () => {
+    if (faltaPonte(b, dados.floridas, dados.petalas, restauradas())) return;
+    dados.petalas -= b.ponte.custo; dados.pontes.push(id); atualizaPetalas(); fechaBolha();
+    desenhaPontes(); Som.desbloqueio();
+    aviso('Ponte pronta', 'Toque na ' + b.nome + ' para viajar', iconeEspecie(b.nativas[0])); salvar();
+  };
+  const bi = el.querySelector('[data-a=ir]');
+  if (bi) bi.onclick = () => viaja(id);
+}
+function viaja(id) {
+  if (id === ILHA.id) return;
+  fechaBolha(); salvar();
+  const aqui = infoIlha(ILHA.id);
+  aqui.plantas = dados.plantas; aqui.decor = dados.decor; aqui.geodos = dados.geodos; aqui.proxGeodo = dados.proxGeodo;
+  const la = infoIlha(id);
+  dados.plantas = la.plantas || []; dados.decor = la.decor || []; dados.geodos = la.geodos || [{ x: 0.5, z: -1.2 }];
+  if (la.proxGeodo != null) dados.proxGeodo = la.proxGeodo;
+  delete la.plantas; delete la.decor; delete la.geodos;
+  dados.ilhaAtual = id; dados.visto = Date.now();
+  importando = true; grava(dados); // nada mais grava por cima até recarregar
+  try { sessionStorage.setItem('jardim-viagem', id); } catch (e) {}
+  Som.clique();
+  $('viagem').querySelector('b').textContent = BIOMAS[id].nome;
+  $('viagem').hidden = false; requestAnimationFrame(() => $('viagem').classList.add('on'));
+  setTimeout(() => location.reload(), 900);
+}
+
 function redimensiona() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setPixelRatio(pr);
@@ -3722,7 +3869,8 @@ function aplicaQualidade(n) {
   bloom.enabled = P.bloom;
   passePintura.enabled = P.pintura > 0; passePintura.uniforms.uRaio.value = P.pintura;
   ceuMat.uniforms.uNuvAtiva.value = P.nuvensCeu ? 1 : 0;
-  grama.count = Math.round(grama.userData.total * P.grama);
+  grama.count = Math.round(grama.userData.total * P.grama * (0.3 + 0.7 * restAtual()));
+  florzinhas.visible = restAtual() > 0.55;
   if (sol.shadow.mapSize.x !== P.sombra) {
     sol.shadow.mapSize.set(P.sombra, P.sombra);
     if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; }
@@ -3744,11 +3892,12 @@ $('cadQualidade').addEventListener('change', e => {
 });
 // ?fps mostra um painel com desempenho; __jardim serve aos testes automáticos.
 const painelFps = /[?&]fps/.test(location.search) ? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'painelFps' })) : null;
-window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade, plantas: () => plantas.map(p => p.d), dados: () => dados, colher: i => colher(plantas[i]), tempo: () => U.tempo.value };
+window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade, plantas: () => plantas.map(p => p.d), dados: () => dados, colher: i => colher(plantas[i]), ilha: id => tocaIlha(id), tempo: () => U.tempo.value };
 renderer.info.autoReset = false;
 
 window.addEventListener('resize', redimensiona);
 aplicaQualidade(nivelQ);
+aplicaRestauro();
 aplicaCeu();
 atualizaEnv();
 
@@ -3770,6 +3919,8 @@ $('cadArquivo').addEventListener('change', async e => {
   importando = true; grava(novo); location.reload();
 });
 
+let chegouDeViagem = null;
+try { chegouDeViagem = sessionStorage.getItem('jardim-viagem'); sessionStorage.removeItem('jardim-viagem'); } catch (e) {}
 $('entrar').addEventListener('click', () => {
   Som.init();
   if (Som.ctx && Som.ctx.state === 'suspended') Som.ctx.resume();
@@ -3787,6 +3938,8 @@ $('entrar').addEventListener('click', () => {
       aviso('Enquanto você esteve fora', partes.join(' · ') || 'O jardim descansou', iconeEspecie('margarida'));
       if (resumoFora.novos) setTimeout(() => aviso('Algo brilha na terra', 'Toque para desenterrar', iconeCristal(CRI.quartzo)), 1400);
     } else aviso('Bem-vindo', dados.floridas || dados.dicas.semeou ? 'Seu jardim estava esperando' : 'Esta ilhota agora é sua', iconeEspecie('margarida'));
+    if (ILHA.id !== 'jardim' && restAtual() < 1) setTimeout(() => aviso(ILHA.nome, `${Math.round(restAtual() * 100)}% restaurada · cada flor que abre aqui ajuda, e as nativas ajudam em dobro`, iconeEspecie(ILHA.nativas[0])), 1200);
+    else if (chegouDeViagem) setTimeout(() => aviso('Chegou', ILHA.nome, iconeEspecie(ILHA.nativas[0])), 600);
     if (dados.ultEst !== estacao) { dados.ultEst = estacao; setTimeout(() => aviso(NOME_ESTACAO[estacao] + ' no jardim', TEXTO_ESTACAO[estacao], iconeClima(estacao === 'inverno' ? 'geada' : 'limpo')), 2000); }
     if (clima === 'seca' || clima === 'geada') setTimeout(avisaClima, 3400);
     if (novasOffline.length) setTimeout(() => aviso('Nova semente', novasOffline.join(', '), iconeEspecie('lavanda')), 2800);
@@ -3836,6 +3989,7 @@ function quadro() {
     n.m.scale.setScalar(e); n.m.visible = e > 0.05;
   });
   for (const il of ilhotas) { il.m.position.y = il.y + Math.sin(t * 0.4 + il.fase) * 0.25; il.m.rotation.y += dt * 0.02; }
+  for (const il of ilhasLonge) il.m.position.y = il.y + Math.sin(t * 0.25 + il.fase) * 0.35;
 
   for (const p of plantas) p.atualiza(dt, t);
   for (const o of decors) o.atualiza(dt, t);
@@ -3914,3 +4068,9 @@ function quadro() {
   if (comecou && t - salvoEm > 15) { salvoEm = t; salvar(); }
 }
 requestAnimationFrame(quadro);
+
+// Depois de uma viagem, entra direto (o som volta no primeiro toque)
+if (chegouDeViagem) {
+  $('entrar').click();
+  addEventListener('pointerdown', () => { if (Som.ctx && Som.ctx.state === 'suspended') Som.ctx.resume(); }, { once: true });
+}

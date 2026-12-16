@@ -188,6 +188,10 @@
   .qtd-cesta { font-weight: 800; color: var(--tinta-2); font-size: 14px; }
   #chipPetalas { padding: 0 13px 0 9px; }
   #chipPetalas .i { display: grid; }
+  #viagem { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, #ffffff, #dfeaf2); opacity: 0; transition: opacity 0.8s ease; font-weight: 800; color: var(--tinta-2); text-align: center; }
+  #viagem.on { opacity: 1; }
+  #viagem b { display: block; font-size: 26px; color: var(--tinta); margin-top: 4px; }
+  .falta-ponte { margin: 0 0 4px; font-size: 13px; font-weight: 800; color: #a0603a; width: 100%; }
   .variedades { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
   .variedades i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0003; }
   .variedades span { font-size: 12px; opacity: 0.7; margin-left: 4px; }

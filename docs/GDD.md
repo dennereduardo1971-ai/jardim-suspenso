@@ -134,7 +134,7 @@ src/
 | 2 ✅ | Estações reais, clima com efeito, morte→adubo, regador automático |
 | 3 ✅ | Genética e polinização, álbum com fatos reais, 30+ plantas |
 | 4 ✅ | Economia: pétalas, colheita, crafting, receitas, ferramentas |
-| 5 | Arquipélago: 4 primeiros biomas, pontes, restauração de ilhas |
+| 5 ✅ | Arquipélago: 4 primeiros biomas, pontes, restauração de ilhas |
 | 6 | Personagem/criaturas míticas, pesca, contemplar |
 | 7 | Fauna ampliada, ecossistema, bichos fiéis, lendários |
 | 8 | Construção, terreno, temas de decoração |
@@ -191,4 +191,15 @@ src/
 - **Comedouro** (o sabiá vem mesmo sem árvore) e **bebedouro de néctar** (o beija-flor aparece mais), colocados pelo modo Decorar.
 - **Celular**: o relógio fica numa linha só (esconde o "Dia N" em telas estreitas) e o rodapé do Caderno quebra em linhas.
 - **Save v4** com migração.
+
+### Fase 5: arquipélago
+![A ponte para o Cerrado e a chegada](fase5-arquipelago.jpg)
+
+- **4 ilhas** (`src/mundo/arquipelago.ts`): Ilha do Jardim (a de sempre, Floresta), Ilha do Cerrado, Bosque dos Cogumelos e Ilha dos Lagos. Cada uma tem formato, morros, lago, cores de terra e grama e **espécies nativas** próprias (crescem 1,5× mais rápido lá).
+- **Ilhas ao longe**: as outras aparecem flutuando em volta. Toque numa para ver o que precisa.
+- **Pontes** (desbloqueio misto): Cerrado pede 8 flores + 120 pétalas; Cogumelos, 15 flores + 250; Lagos, restaurar o Cerrado + 400. A ponte de corda aparece ligando as ilhas.
+- **Viagem**: tocar na ilha com ponte e "Viajar". Uma tela de nuvens faz a transição; cada ilha guarda as próprias plantas, decorações e geodos. Pétalas, cesta, sementes e álbum são do jogador e vão junto.
+- **Restauração**: ilhas novas chegam secas (grama amarelada e rala). Cada flor que abre ali restaura 5%, e as nativas 10%. Aos 100%, a ilha fica verde e dá 200 pétalas.
+- Limite atual: enquanto você está numa ilha, as outras ficam paradas no tempo (não crescem).
+- **Save v5** com migração (o jardim de sempre vira a Ilha do Jardim).
 

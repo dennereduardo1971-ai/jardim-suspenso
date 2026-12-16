@@ -133,7 +133,7 @@ src/
 | 1 ✅ | Visual pintado, água/cachoeiras, céu/nuvens, grama densa, qualidade adaptativa |
 | 2 ✅ | Estações reais, clima com efeito, morte→adubo, regador automático |
 | 3 ✅ | Genética e polinização, álbum com fatos reais, 30+ plantas |
-| 4 | Economia: pétalas, colheita, crafting, receitas, ferramentas |
+| 4 ✅ | Economia: pétalas, colheita, crafting, receitas, ferramentas |
 | 5 | Arquipélago: 4 primeiros biomas, pontes, restauração de ilhas |
 | 6 | Personagem/criaturas míticas, pesca, contemplar |
 | 7 | Fauna ampliada, ecossistema, bichos fiéis, lendários |
@@ -180,4 +180,15 @@ src/
 - **Sementes cruzadas** aparecem na bandeja de Semear com a cor herdada (até 30 guardadas).
 - **Álbum**: cada espécie mostra as variedades já descobertas (bolinhas de cor) e avisa quando uma variedade nova floresce.
 - **Save v3** com migração; o genoma das plantas antigas nasce da semente de cada uma.
+
+### Fase 4: economia
+![Colheita e cesta no celular](fase4-cesta.jpg)
+
+- **Pétalas** (moeda) no topo da tela; tocar abre a Cesta (`src/economia/economia.ts`).
+- **Colheita**: no modo Olhar, toque numa planta florida e escolha **Colher**. Rende pétalas (mais nas espécies difíceis) e o item da espécie: flores, camomila, lavanda, morango, sementes de girassol, cogumelo, fibra, néctar, açafrão ou pó de lua. Entre 5h e 9h pode vir **orvalho**. A planta volta a botão e floresce de novo.
+- **Cesta** (nova aba do Caderno): vender itens, fazer **9 receitas** (buquê, chá, sachê, geleia, risoto, vidro de luar, adubo de cogumelo, comedouro e bebedouro) e melhorar **ferramentas**. Cada receita vale mais que os ingredientes soltos (há teste para isso).
+- **Ferramentas**: regador (raio de 1 m a 2,4 m), tesoura de poda (até 60% de colheita em dobro) e cesto (até 50 sementes cruzadas).
+- **Comedouro** (o sabiá vem mesmo sem árvore) e **bebedouro de néctar** (o beija-flor aparece mais), colocados pelo modo Decorar.
+- **Celular**: o relógio fica numa linha só (esconde o "Dia N" em telas estreitas) e o rodapé do Caderno quebra em linhas.
+- **Save v4** com migração.
 

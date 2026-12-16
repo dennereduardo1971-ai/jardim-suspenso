@@ -12,9 +12,10 @@
 
 <header id="hud" hidden>
   <button class="chip vidro" id="chipTempo" aria-label="Tempo e clima">
-    <span id="icoClima"></span><span id="relogio">07:30</span><span class="sep">·</span><span id="diaN">Dia 1</span>
+    <span id="icoClima"></span><span id="relogio">07:30</span><span class="sep">·</span><span id="estHud"></span><span class="sep sep-dia">·</span><span id="diaN">Dia 1</span>
   </button>
   <div class="hud-dir">
+    <button class="chip vidro" id="chipPetalas" aria-label="Pétalas e cesta"><span class="i"></span><span id="nPetalas">0</span></button>
     <button class="redondo vidro" id="btMusica" aria-label="Desligar música"></button>
     <button class="redondo vidro" id="btSom" aria-label="Desligar som"></button>
   </div>
@@ -48,6 +49,7 @@
       <button class="aba" role="tab" data-aba="plantas" aria-selected="true">Plantas<span id="nPlantas"></span></button>
       <button class="aba" role="tab" data-aba="cristais" aria-selected="false">Cristais<span id="nCristais"></span></button>
       <button class="aba" role="tab" data-aba="bichos" aria-selected="false">Visitantes<span id="nBichos"></span></button>
+      <button class="aba" role="tab" data-aba="cesta" aria-selected="false">Cesta<span id="nCesta"></span></button>
     </div>
     <div class="folha-corpo" id="cadCorpo"></div>
     <div class="folha-pe">

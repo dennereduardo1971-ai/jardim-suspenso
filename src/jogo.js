@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from './render/BloomV1.js';
 import { carrega, grava, exportaTexto, importaTexto } from './core/save';
+import { ITENS, RECEITAS, FERRAMENTAS, colhe, fazer, vende, soma, podeFazer, nomeReceita, valorFerramenta, proximoNivel, COLHEITA } from './economia/economia';
 import { genomaSelvagem, fenotipo, cruza, chaveFenotipo, descreve } from './plantas/genetica';
 import { estacaoDe, fatorEstacao, sorteiaClima, evaporacao, passoSaude, cresceAusente, NOME_ESTACAO } from './mundo/estacoes';
 import { shaderPintura } from './render/pintura';
@@ -131,6 +132,8 @@ const DECORS = [
   { id: 'sino', nome: 'Sino dos ventos', raio: 0.32, texto: 'Toca com o vento. Toque nele também.' },
   { id: 'casinha', nome: 'Casinha de pássaro', raio: 0.3, texto: 'Atrai o sabiá-laranjeira.' },
   { id: 'toco', nome: 'Toco com musgo', raio: 0.42 },
+  { id: 'comedouro', nome: 'Comedouro', raio: 0.3, item: true, texto: 'Atrai o sabiá e outros passarinhos.' },
+  { id: 'bebedouro', nome: 'Bebedouro de néctar', raio: 0.3, item: true, texto: 'O beija-flor aparece mais.' },
   { id: 'aspersor', nome: 'Regador automático', raio: 0.3, custo: 2, desb: 4, texto: 'Rega sozinho as plantas em volta, até quando você está fora. Custa 2 adubos.' },
 ];
 const DEC = Object.fromEntries(DECORS.map(d => [d.id, d]));
@@ -225,7 +228,7 @@ const CRI = Object.fromEntries(CRISTAIS.map(c => [c.id, c]));
 function novoJardim() {
   const agora = Date.now();
   return {
-    v: 3, hem: 'sul', adubo: 0, sementes: [], fenos: {}, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
+    v: 4, hem: 'sul', adubo: 0, sementes: [], fenos: {}, petalas: 0, cesta: {}, receitas: {}, ferr: { regador: 1, tesoura: 1, cesto: 1 }, criado: agora, visto: agora, floridas: 0, espFlor: {}, liberadas: ['margarida', 'tulipa', 'dente'],
     cristais: {}, visitantes: { koi: true }, dicas: {}, som: true, musica: true, proxGeodo: 200,
     plantas: [
       { e: 'cerejeira', x: -2.5, z: -2.3, g: 1, a: 1, s: 1234567, f: true },
@@ -1432,6 +1435,19 @@ function modeloDecor(t) {
       k.add(new THREE.SphereGeometry(1, 10, 5, 0, TAU, 0, Math.PI / 2), '#e0823a', M(x, h, z, 0, 0, 0, 0.04, 0.03, 0.04));
     }
     res.hitR = 0.4; res.hitY = 0.2; res.poleiro = V(0, 0.37, 0);
+  } else if (t === 'comedouro') {
+    tronco(k, V(), V(0, 0.75, 0), 0.03, 0.025, '#7a5236', 6);
+    k.add(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 14), '#9a6a45', M(0, 0.76, 0), true);
+    k.add(new THREE.TorusGeometry(0.19, 0.018, 5, 18), '#7a5236', M(0, 0.78, 0, Math.PI / 2, 0, 0));
+    for (let i = 0; i < 26; i++) { const a = r() * TAU, rr = Math.sqrt(r()) * 0.16; k.add(GEO.esferaP, i % 3 ? '#4a3a28' : '#d8c8a0', M(Math.cos(a) * rr, 0.785, Math.sin(a) * rr, 0, 0, 0, 0.014, 0.008, 0.009)); }
+    res.hitR = 0.3; res.hitY = 0.6; res.poleiro = V(0.18, 0.8, 0);
+  } else if (t === 'bebedouro') {
+    tronco(k, V(), V(0, 0.7, 0), 0.025, 0.02, '#4f9f8a', 6);
+    k.add(new THREE.CylinderGeometry(0.05, 0.07, 0.2, 12), '#e85a6a', M(0, 0.82, 0), true);
+    k.add(new THREE.SphereGeometry(0.05, 12, 6, 0, TAU, 0, Math.PI / 2), '#e85a6a', M(0, 0.92, 0));
+    k.add(new THREE.CylinderGeometry(0.13, 0.1, 0.03, 14), '#d64050', M(0, 0.71, 0), true);
+    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; k.add(new THREE.CylinderGeometry(0.018, 0.018, 0.012, 8), '#f5d23a', M(Math.cos(a) * 0.1, 0.73, Math.sin(a) * 0.1), true); }
+    res.hitR = 0.28; res.hitY = 0.6; res.poleiro = V(0.12, 0.74, 0);
   } else if (t === 'aspersor') {
     k.add(new THREE.CylinderGeometry(0.11, 0.14, 0.06, 10), pedraCor('#8f928b', 0.15), M(0, 0.03, 0), true);
     tronco(k, V(0, 0.05, 0), V(0, 0.42, 0), 0.025, 0.022, '#4f9f8a', 8);
@@ -1863,7 +1879,7 @@ function matRecolor(base, alvo, brilha) {
 }
 // Polinização: o bicho leva o pólen da última flor e às vezes cruza com a próxima da mesma espécie
 let ultAvisoPol = -99, polenMao = null;
-const LIMITE_SEMENTES = 30;
+const limiteSementes = () => valorFerramenta('cesto', dados.ferr.cesto);
 function novaSemente(mae, genPai) {
   const g = cruza(mae.gen, genPai, Math.random), sem = { e: mae.d.e, g, base: mae.corBase };
   dados.sementes.push(sem);
@@ -1877,7 +1893,7 @@ function poliniza(b, p) {
   const pol = b.polen;
   b.polen = { e: p.d.e, gen: p.gen, p };
   if (!pol || pol.e !== p.d.e || pol.p === p || !pol.p.vivo) return;
-  if (Math.random() > 0.35 || dados.sementes.length >= LIMITE_SEMENTES) return;
+  if (Math.random() > 0.35 || dados.sementes.length >= limiteSementes()) return;
   const sem = novaSemente(p, pol.gen);
   if (comecou && U.tempo.value - ultAvisoPol > 25) {
     ultAvisoPol = U.tempo.value;
@@ -1898,6 +1914,19 @@ function secou(p) {
   aviso(clima === 'geada' ? 'A geada queimou' : 'A seca levou', p.e.nome + ' · toque nela para virar adubo', iconeEspecie(p.e.id));
   salvar();
 }
+function colher(p) {
+  const e = p.e, r = colhe(e.id, e.desb, e.min, hora, valorFerramenta('tesoura', dados.ferr.tesoura), Math.random);
+  dados.petalas += r.petalas; dados.cesta = soma(dados.cesta, r.itens);
+  const c = p.cabeca(V());
+  explode(c, ['#f7b6c8', '#ffd84a', '#ffffff'], 16, { vel: 0.7, vida: 1.1, tam: 0.07, grav: 0.6 });
+  p.d.g = p.m.arvore ? 0.86 : 0.8; p.d.f = false; p.visual(); p.pulo = 1;
+  Som.desbloqueio();
+  const partes = Object.entries(r.itens).map(([i, n]) => n + ' ' + ITENS[i].nome.toLowerCase());
+  aviso(r.dobro ? 'Colheita em dobro' : 'Colheita', '+' + r.petalas + ' pétalas' + (partes.length ? ' · ' + partes.join(' · ') : ''), iconePetala());
+  atualizaPetalas(); salvar();
+}
+function iconePetala() { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 3 6 7 6 10a6 6 0 0 1-12 0c0-3 2-7 6-10z" fill="#f59ab8"/><path d="M12 6c2 2.5 3 5 3 7" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".7"/></svg>'; }
+function atualizaPetalas() { $('nPetalas').textContent = dados.petalas; }
 function viraAdubo(p) {
   removePlanta(p);
   dados.adubo = (dados.adubo || 0) + 1;
@@ -2541,7 +2570,8 @@ function gerenciaBichos(dt) {
   proxAvaliacao = 2.5;
   const dia = 1 - noite, bom = chuva < 0.3;
   const flores = floresAbertas();
-  const temArvore = plantas.some(p => p.m.arvore && p.d.g > 0.85), temCasinha = decors.some(o => o.d.t === 'casinha');
+  const temArvore = plantas.some(p => p.m.arvore && p.d.g > 0.85), temCasinha = decors.some(o => o.d.t === 'casinha' || o.d.t === 'comedouro');
+  const temBebedouro = decors.some(o => o.d.t === 'bebedouro');
   const desejado = {
     borboleta: dia > 0.5 && bom ? Math.min(5, Math.ceil(flores.length / 2.5)) : 0,
     abelha: dia > 0.5 && bom ? Math.min(3, Math.floor(floresAbertas(p => p.e.melifera).length / 2)) : 0,
@@ -2555,9 +2585,9 @@ function gerenciaBichos(dt) {
   for (const tipo in desejado) {
     const vivos = bichos.filter(b => b.tipo === tipo && !b.saindo);
     if (tipo === 'beijaflor') {
-      const pode = dia > 0.5 && bom && floresAbertas(p => p.e.tubular).length > 0;
+      const pode = dia > 0.5 && bom && (temBebedouro || floresAbertas(p => p.e.tubular).length > 0);
       if (!pode) vivos.forEach(b => b.saindo = true);
-      else if (!vivos.length && Math.random() < 0.12) novoBicho('beijaflor');
+      else if (!vivos.length && Math.random() < (temBebedouro ? 0.4 : 0.12)) novoBicho('beijaflor');
       continue;
     }
     const alvo = desejado[tipo];
@@ -2984,6 +3014,8 @@ function iconeGerado(e, cor) {
 }
 function iconeEspecie(id, cor) { return `<svg viewBox="0 0 48 48" aria-hidden="true">${!cor && ICONES_ESP[id] || iconeGerado(ESP[id], cor)}</svg>`; }
 const ICONES_DEC = {
+  comedouro: '<path d="M24 44V22" stroke="#7a5236" stroke-width="3"/><ellipse cx="24" cy="21" rx="15" ry="4.5" fill="#9a6a45"/><ellipse cx="24" cy="19.5" rx="12" ry="3" fill="#4a3a28"/><g fill="#d8c8a0"><circle cx="19" cy="19" r="1.2"/><circle cx="27" cy="20" r="1.2"/><circle cx="23" cy="18.5" r="1"/></g>',
+  bebedouro: '<path d="M24 44V30" stroke="#4f9f8a" stroke-width="3"/><ellipse cx="24" cy="30" rx="12" ry="3.5" fill="#d64050"/><path d="M19 30V16a5 5 0 0 1 10 0v14z" fill="#e85a6a"/><g fill="#f5d23a"><circle cx="15" cy="30" r="1.6"/><circle cx="33" cy="30" r="1.6"/></g>',
   aspersor: '<rect x="16" y="40" width="16" height="4" rx="1" fill="#8f928b"/><rect x="22" y="20" width="4" height="21" fill="#4f9f8a"/><circle cx="24" cy="18" r="4" fill="#d6b24a"/><path d="M24 18l-11-4M24 18l11-4" stroke="#c9a23c" stroke-width="2.4" stroke-linecap="round"/><g fill="#7cc4ea"><circle cx="9" cy="12" r="1.8"/><circle cx="39" cy="12" r="1.8"/><circle cx="12" cy="7" r="1.5"/><circle cx="36" cy="7" r="1.5"/></g>',
   pedras: '<ellipse cx="20" cy="33" rx="11" ry="8" fill="#8f928b"/><ellipse cx="20" cy="29" rx="8" ry="3.5" fill="#6f8f4a"/><ellipse cx="33" cy="36" rx="7" ry="5" fill="#a3a69e"/><ellipse cx="29" cy="24" rx="5" ry="4" fill="#7d807a"/>',
   caminho: '<ellipse cx="24" cy="30" rx="16" ry="9" fill="#8f8b80"/><ellipse cx="24" cy="28" rx="16" ry="9" fill="#b3ae9f"/>',
@@ -3105,7 +3137,7 @@ function abreBandeja(tipo) {
   } else {
     $('bandejaTitulo').textContent = 'Decoração';
     $('bandejaSub').textContent = 'Toque num objeto para girar ou tirar';
-    for (const d of DECORS) {
+    for (const d of DECORS.filter(x => !x.item)) {
       const falta = (d.desb || 0) - dados.floridas, tranc = falta > 0;
       const extra = tranc ? (falta === 1 ? 'falta 1 flor' : 'faltam ' + falta + ' flores') : d.custo ? d.custo + ' adubos · tem ' + dados.adubo : '';
       carta(iconeDecor(d.id), d.nome, extra, sel.decor && sel.decor.t === d.id, tranc, null, () => {
@@ -3114,6 +3146,9 @@ function abreBandeja(tipo) {
       sel.decor = sel.decor && sel.decor.t === d.id ? null : { t: d.id }; Som.clique(); abreBandeja('decorar'); atualizaDica();
       });
     }
+    for (const d of DECORS.filter(x => x.item && (dados.cesta[x.id] || 0) > 0)) carta(iconeDecor(d.id), d.nome, 'da cesta', sel.decor && sel.decor.t === d.id, false, dados.cesta[d.id], () => {
+      sel.decor = sel.decor && sel.decor.t === d.id ? null : { t: d.id }; Som.clique(); abreBandeja('decorar'); atualizaDica();
+    });
     const sep = document.createElement('span'); sep.className = 'bandeja-sep'; lista.appendChild(sep);
     const meus = CRISTAIS.filter(c => dados.cristais[c.id]);
     if (!meus.length) { const v = document.createElement('span'); v.className = 'bandeja-vazia'; v.textContent = 'Seus cristais aparecem aqui'; lista.appendChild(v); }
@@ -3188,6 +3223,66 @@ function posicionaBolha() {
 // Caderno
 let abaCaderno = 'plantas';
 function diaN() { return Math.floor((Date.now() - dados.criado) / 86400000) + 1; }
+function iconeItem(id) {
+  const pote = (cor, tampa = '#c9a45a') => `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="15" width="22" height="26" rx="6" fill="${cor}"/><rect x="12" y="10" width="24" height="7" rx="2" fill="${tampa}"/><rect x="17" y="22" width="14" height="10" rx="2" fill="#fff8" /></svg>`;
+  const esp = { flores: 'margarida', camomila: 'camomila', lavanda: 'lavanda', morango: 'morango', girassol: 'girassol', cogumelo: 'cogumelo', fibra: 'samambaia', nectar: 'salvia', acafrao: 'acafrao', lua: 'florlua' }[id];
+  if (esp) return iconeEspecie(esp);
+  if (id === 'orvalho') return '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8c7 10 11 16 11 22a11 11 0 0 1-22 0c0-6 4-12 11-22z" fill="#8fd0f0"/><path d="M19 30a5 5 0 0 0 5 5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+  if (id === 'comedouro' || id === 'bebedouro') return iconeDecor(id);
+  if (id === 'buque') return iconeEspecie('cosmos');
+  if (id === 'adubo') return iconeAdubo();
+  return pote({ cha: '#d9a441', sache: '#9b7ad6', geleia: '#d8323e', risoto: '#f2c43a', luar: '#7fc8f0' }[id] || '#ccc');
+}
+function htmlCesta() {
+  let h = `<div class="entrada"><div class="ico">${iconePetala()}</div><div><h3>${dados.petalas} pétalas</h3><p>Colha flores tocando nelas no modo Olhar. Venda itens e faça receitas para ganhar mais.</p></div></div>`;
+  const itens = Object.entries(dados.cesta).filter(([, n]) => n > 0);
+  h += '<h4 class="titulo-sec">Cesta</h4>';
+  if (!itens.length) h += '<p class="rodape-caderno" style="text-align:left">Vazia. Toque numa planta florida e escolha Colher.</p>';
+  for (const [id, n] of itens) {
+    const it = ITENS[id];
+    const bt = it.colocavel ? `<button class="bt" data-acao="colocar" data-id="${id}">Colocar</button>` : `<button class="bt" data-acao="vender" data-id="${id}">Vender · ${it.preco}</button>`;
+    h += `<div class="entrada"><div class="ico">${iconeItem(id)}</div><div><h3>${it.nome} <span class="qtd-cesta">×${n}</span></h3><p>${it.texto}</p><div class="acoes">${bt}</div></div></div>`;
+  }
+  h += '<h4 class="titulo-sec">Receitas</h4>';
+  for (const r of RECEITAS) {
+    const feita = dados.receitas[r.id] || 0, pode = podeFazer(dados.cesta, r);
+    const ingr = Object.entries(r.ingr).map(([i, n]) => `<span class="${(dados.cesta[i] || 0) >= n ? 'tem' : 'falta-i'}">${ITENS[i].nome} ${Math.min(dados.cesta[i] || 0, n)}/${n}</span>`).join('');
+    const faz = r.adubo ? r.adubo + ' adubos' : ITENS[r.faz].texto;
+    h += `<div class="entrada${feita ? '' : ' nova'}"><div class="ico">${iconeItem(r.adubo ? 'adubo' : r.faz)}</div><div><h3>${nomeReceita(r)}${feita ? '' : ' <span class="pilula incomum">Nova</span>'}</h3><p>${faz}</p><div class="ingr">${ingr}</div><div class="acoes"><button class="bt${pode ? ' forte' : ''}" data-acao="fazer" data-id="${r.id}"${pode ? '' : ' disabled'}>Fazer</button>${feita ? `<span class="meta">feita ${feita}×</span>` : ''}</div></div></div>`;
+  }
+  h += '<h4 class="titulo-sec">Ferramentas</h4>';
+  for (const [id, f] of Object.entries(FERRAMENTAS)) {
+    const nv = dados.ferr[id], atual = f.niveis[nv - 1], prox = proximoNivel(id, nv);
+    const bt = prox ? `<button class="bt${dados.petalas >= prox.custo ? ' forte' : ''}" data-acao="melhorar" data-id="${id}"${dados.petalas >= prox.custo ? '' : ' disabled'}>Melhorar · ${prox.custo} pétalas</button><span class="meta">depois: ${prox.desc.toLowerCase()}</span>` : '<span class="meta">nível máximo</span>';
+    const ico = id === 'regador' ? ICO.regar : id === 'tesoura' ? ICO_TESOURA : ICO_CESTO;
+    h += `<div class="entrada"><div class="ico">${ico}</div><div><h3>${f.nome} <span class="pilula comum">Nível ${nv}</span></h3><p>${f.texto} ${atual.desc}.</p><div class="acoes">${bt}</div></div></div>`;
+  }
+  return h;
+}
+const ICO_CESTO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 20h28l-4 20H14z" fill="#c9935a"/><path d="M12 26h24M13 32h22M18 20l2 20M24 20v20M30 20l-2 20" stroke="#a06e3c" stroke-width="1.6"/><path d="M15 20c0-8 18-8 18 0" stroke="#a06e3c" stroke-width="3" fill="none"/></svg>';
+const ICO_TESOURA = '<svg viewBox="0 0 24 24" fill="none" stroke="#2f6a50" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16L19 4M16 16L5 4"/></svg>';
+$('cadCorpo').addEventListener('click', e => {
+  const b = e.target.closest('[data-acao]');
+  if (!b || b.disabled) return;
+  const id = b.dataset.id, acao = b.dataset.acao;
+  if (acao === 'vender') {
+    const r = vende(dados.cesta, id); if (!r) return;
+    dados.cesta = r.cesta; dados.petalas += r.petalas; Som.clique();
+  } else if (acao === 'fazer') {
+    const rec = RECEITAS.find(x => x.id === id), r = fazer(dados.cesta, rec); if (!r) return;
+    const nova = !dados.receitas[id];
+    dados.cesta = r.cesta; dados.adubo += r.adubo; dados.receitas[id] = (dados.receitas[id] || 0) + 1;
+    Som.desbloqueio(); aviso(nova ? 'Receita nova' : 'Pronto', nomeReceita(rec), iconeItem(rec.adubo ? 'adubo' : rec.faz));
+  } else if (acao === 'melhorar') {
+    const prox = proximoNivel(id, dados.ferr[id]); if (!prox || dados.petalas < prox.custo) return;
+    dados.petalas -= prox.custo; dados.ferr[id]++; Som.desbloqueio();
+    aviso(FERRAMENTAS[id].nome + ' melhorado', prox.desc, iconePetala());
+  } else if (acao === 'colocar') {
+    $('caderno').hidden = true; sel.decor = { t: id }; escolheFerramenta('decorar'); return;
+  }
+  atualizaPetalas(); salvar();
+  const y = $('cadCorpo').scrollTop; desenhaCaderno(); $('cadCorpo').scrollTop = y;
+});
 function abreCaderno(aba, abrirId) {
   if (aba) abaCaderno = aba;
   desenhaCaderno(abrirId);
@@ -3202,7 +3297,9 @@ function desenhaCaderno(abrirId) {
   $('cadResumo').textContent = 'Dia ' + diaN() + ' · ' + plantas.length + (plantas.length === 1 ? ' planta' : ' plantas') + ' · ' + dados.floridas + ' flores já abriram · ' + dados.adubo + (dados.adubo === 1 ? ' adubo' : ' adubos');
   document.querySelectorAll('.aba').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === abaCaderno)));
   let h = '';
-  if (abaCaderno === 'plantas') {
+  $('nCesta').textContent = ' ' + Object.keys(dados.receitas).length + '/' + RECEITAS.length;
+  if (abaCaderno === 'cesta') h += htmlCesta();
+  else if (abaCaderno === 'plantas') {
     for (const e of ESPECIES) {
       const lib = dados.liberadas.includes(e.id), n = dados.espFlor[e.id] || 0;
       const meta = !lib ? 'Libera quando ' + e.desb + ' flores tiverem aberto (' + Math.min(dados.floridas, e.desb) + '/' + e.desb + ')' : n ? (e.semFlor ? 'Cresceu ' : 'Floresceu ') + n + (n === 1 ? ' vez' : ' vezes') : 'Leva uns ' + String(e.min).replace('.', ',') + ' min com água para ' + (e.semFlor ? 'crescer' : 'florir');
@@ -3273,6 +3370,9 @@ $('btMusica').onclick = () => {
   if (Som.ctx) Som.mus.gain.setTargetAtTime(Som.musicaOn ? 0.9 : 0, Som.ctx.currentTime, 0.4);
   pintaBotoesSom(); salvar();
 };
+$('chipPetalas').onclick = () => abreCaderno('cesta');
+$('chipPetalas').querySelector('.i').innerHTML = iconePetala();
+atualizaPetalas();
 $('chipTempo').onclick = () => { const e = estadoClima(); aviso(NOME_ESTACAO[estacao] + ' · ' + NOME_CLIMA[e], e === 'seca' ? 'Regue as plantas ou chame a chuva numa nuvem' : e === 'geada' ? 'Lanternas acesas protegem as plantas sensíveis' : 'Toque numa nuvem para chamar a chuva', iconeClima(e)); };
 document.querySelectorAll('.ferr').forEach(b => { b.querySelector('.i').outerHTML = ICO[b.dataset.ferr]; b.addEventListener('click', () => escolheFerramenta(b.dataset.ferr)); });
 document.addEventListener('keydown', e => {
@@ -3415,7 +3515,9 @@ function decorarEm(hits, h) {
   if (cristal && cristaisLivres(sel.decor.c) <= 0) { aviso('Todos já estão no jardim', CRI[sel.decor.c].nome); return; }
   const erro = checaLugar(p.x, p.z, cristal ? 0.32 : DEC[sel.decor.t].raio, false);
   if (erro) return falha(p, erro);
-  const custo = !cristal && DEC[sel.decor.t].custo || 0;
+  const custo = !cristal && DEC[sel.decor.t].custo || 0, doItem = !cristal && DEC[sel.decor.t].item;
+  if (doItem && !(dados.cesta[sel.decor.t] > 0)) { sel.decor = null; abreBandeja('decorar'); return; }
+  if (doItem) dados.cesta = soma(dados.cesta, { [sel.decor.t]: 1 }, -1);
   if (custo && dados.adubo < custo) { sel.decor = null; abreBandeja('decorar'); return falha(p, 'Precisa de ' + custo + ' adubos'); }
   dados.adubo -= custo;
   const r = Math.atan2(camera.position.x - p.x, camera.position.z - p.z) + rnd(-0.3, 0.3);
@@ -3424,6 +3526,7 @@ function decorarEm(hits, h) {
   Som.plantar();
   explode(V(p.x, p.y + 0.05, p.z), ['#a8a397', '#d9d2c0'], 8, { normal: true, vel: 0.6, vida: 0.6, tam: 0.06, grav: 3, forca: 1 });
   if (cristal) { Som.tigela(CRI[sel.decor.c]); if (cristaisLivres(sel.decor.c) <= 0) sel.decor = null; abreBandeja('decorar'); atualizaDica(); }
+  if (doItem) { const t = sel.decor.t; if (!(dados.cesta[t] > 0)) sel.decor = null; abreBandeja('decorar'); atualizaDica(); aviso(DEC[t].nome, DEC[t].texto, iconeDecor(t)); }
   if (custo) { if (dados.adubo < custo) sel.decor = null; abreBandeja('decorar'); atualizaDica(); aviso('Regador automático', 'Rega sozinho tudo em volta', iconeDecor('aspersor')); }
   salvar();
 }
@@ -3431,10 +3534,10 @@ function editaObjeto(obj, tipo) {
   const ehPlanta = tipo === 'planta', cristal = !ehPlanta && obj.d.t === 'cristal';
   const nome = ehPlanta ? obj.e.nome : obj.nome;
   const alt = ehPlanta ? obj.m.hitY * 2 * obj.sp * TAM + 0.1 : obj.hitY * 2 + 0.1;
-  const el = mostraBolha(obj.G.position.clone().add(V(0, alt, 0)), `<h4>${nome}</h4><div class="bolha-bts">${ehPlanta ? '' : '<button class="bt" data-a="girar">Girar</button>'}<button class="bt perigo" data-a="tirar">${cristal ? 'Guardar' : ehPlanta ? 'Virar adubo' : 'Tirar'}</button><button class="bt" data-a="x">Fechar</button></div>`);
+  const el = mostraBolha(obj.G.position.clone().add(V(0, alt, 0)), `<h4>${nome}</h4><div class="bolha-bts">${ehPlanta ? '' : '<button class="bt" data-a="girar">Girar</button>'}<button class="bt perigo" data-a="tirar">${cristal || DEC[obj.d.t]?.item ? 'Guardar' : ehPlanta ? 'Virar adubo' : 'Tirar'}</button><button class="bt" data-a="x">Fechar</button></div>`);
   el.querySelector('[data-a=tirar]').onclick = () => {
     if (ehPlanta) { fechaBolha(); viraAdubo(obj); }
-    else { const c = DEC[obj.d.t] && DEC[obj.d.t].custo; removeDecor(obj); if (c) dados.adubo += c; }
+    else { const c = DEC[obj.d.t] && DEC[obj.d.t].custo, it = DEC[obj.d.t] && DEC[obj.d.t].item; removeDecor(obj); if (c) dados.adubo += c; if (it) dados.cesta = soma(dados.cesta, { [obj.d.t]: 1 }); }
     Som.plantar(); fechaBolha(); salvar();
     if (!$('bandeja').hidden && ferramenta === 'decorar') abreBandeja('decorar');
   };
@@ -3468,14 +3571,20 @@ function tocaPlanta(p) {
         emite(SN, { x, y: c.y + rnd(-0.3, 0.6), z, vx: rnd(-0.3, 0.3), vy: -0.1, vz: rnd(-0.3, 0.3), grav: 0.3, arrasto: 1.2, onda: 1, vida: 6, tam: 0.075, cor: lin(d.e === 'ipe' ? '#ffd84a' : escolhe(['#f9c9da', '#f6b3c9'])), piso: hTerreno(x, z) + 0.03 });
       }
     } else explode(c, ['#fff3a0', '#ffd84a', p.fen ? p.fen.cor : p.e.cor], 12, { vel: 0.5, vida: 1.2, tam: 0.07, grav: -0.1, forca: 2.5 });
-    if (!p.gen) { mostraBolha(c.clone().add(V(0, 0.25, 0)), `<h4>${p.e.nome}</h4><p>${p.e.semFlor ? 'Crescida' : 'Florida'}</p>`, 2); return; }
+    if (!p.gen) {
+      const el = mostraBolha(c.clone().add(V(0, 0.25, 0)), `<h4>${p.e.nome}</h4><p>${p.e.semFlor ? 'Crescida' : 'Florida'}</p><div class="bolha-bts"><button class="bt forte" data-a="colher">Colher</button></div>`, 4);
+      el.querySelector('[data-a=colher]').onclick = () => { fechaBolha(); colher(p); };
+      return;
+    }
     const podeCruzar = polenMao && polenMao.e === d.e && polenMao.p !== p && polenMao.p.vivo;
     const desc = descreve(p.fen, p.corBase);
-    const el = mostraBolha(c.clone().add(V(0, 0.25, 0)), `<h4>${p.e.nome}</h4><p>Florida${desc ? ' · ' + desc : ''}</p><div class="bolha-bts">${podeCruzar ? '<button class="bt forte" data-a="cruzar">Polinizar</button>' : ''}<button class="bt" data-a="polen">${polenMao && polenMao.p === p ? 'Pólen na mão' : 'Pegar pólen'}</button></div>`, 5);
+    const el = mostraBolha(c.clone().add(V(0, 0.25, 0)), `<h4>${p.e.nome}</h4><p>Florida${desc ? ' · ' + desc : ''}</p><div class="bolha-bts">${podeCruzar ? '<button class="bt forte" data-a="cruzar">Polinizar</button>' : '<button class="bt forte" data-a="colher">Colher</button>'}<button class="bt" data-a="polen">${polenMao && polenMao.p === p ? 'Pólen na mão' : 'Pegar pólen'}</button></div>`, 5);
+    const bh = el.querySelector('[data-a=colher]');
+    if (bh) bh.onclick = () => { fechaBolha(); colher(p); };
     const bc = el.querySelector('[data-a=cruzar]');
     if (bc) bc.onclick = () => {
       fechaBolha();
-      if (dados.sementes.length >= LIMITE_SEMENTES) { aviso('Bolsa de sementes cheia', 'Plante algumas antes de cruzar mais', iconeEspecie(d.e)); Som.nao(); return; }
+      if (dados.sementes.length >= limiteSementes()) { aviso('Bolsa de sementes cheia', 'Plante algumas antes de cruzar mais', iconeEspecie(d.e)); Som.nao(); return; }
       const sem = novaSemente(p, polenMao.gen); polenMao = null; Som.desbloqueio();
       aviso('Semente nova', p.e.nome + ' cruzada · veja em Semear', iconeEspecie(d.e, fenotipo(sem.g).cor)); atualizaDica();
     };
@@ -3543,7 +3652,7 @@ function rega(p, comSom) {
   if (p.y <= NIVEL + 0.03) onda(p.x, p.z, 0.6);
   let n = 0;
   for (const pl of plantas) {
-    if (Math.hypot(pl.d.x - p.x, pl.d.z - p.z) > 1.1) continue;
+    if (Math.hypot(pl.d.x - p.x, pl.d.z - p.z) > valorFerramenta('regador', dados.ferr.regador)) continue;
     pl.d.a = 1; n++;
     if (pl.d.g < 1 && U.tempo.value - (pl.ultRega || -9) > 1.2) {
       pl.ultRega = U.tempo.value;
@@ -3561,6 +3670,7 @@ function rega(p, comSom) {
    ========================================================= */
 for (const d of dados.plantas) if (ESP[d.e]) { const p = new Planta(d); plantas.push(p); if (d.m) p.pintaSeca(); }
 dados.adubo = dados.adubo || 0; dados.hem = dados.hem || 'sul'; dados.sementes = dados.sementes || []; dados.fenos = dados.fenos || {};
+dados.petalas = dados.petalas || 0; dados.cesta = dados.cesta || {}; dados.receitas = dados.receitas || {}; dados.ferr = Object.assign({ regador: 1, tesoura: 1, cesto: 1 }, dados.ferr);
 verificaDesbloqueios(true); // espécies novas de uma versão nova já liberadas pelo progresso
 for (const d of dados.decor || []) if (d.t === 'cristal' ? CRI[d.c] : DEC[d.t]) decors.push(new Decor(d));
 for (const g of dados.geodos || []) geodos.push(new Geodo(g.x, g.z));
@@ -3634,7 +3744,7 @@ $('cadQualidade').addEventListener('change', e => {
 });
 // ?fps mostra um painel com desempenho; __jardim serve aos testes automáticos.
 const painelFps = /[?&]fps/.test(location.search) ? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'painelFps' })) : null;
-window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade, plantas: () => plantas.map(p => p.d), dados: () => dados, tempo: () => U.tempo.value };
+window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade, plantas: () => plantas.map(p => p.d), dados: () => dados, colher: i => colher(plantas[i]), tempo: () => U.tempo.value };
 renderer.info.autoReset = false;
 
 window.addEventListener('resize', redimensiona);
@@ -3786,7 +3896,7 @@ function quadro() {
     ultTexto = t;
     const hh = Math.floor(hora), mm = Math.floor((hora - hh) * 60);
     $('relogio').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
-    $('diaN').textContent = NOME_ESTACAO[estacao] + ' · Dia ' + diaN();
+    $('estHud').textContent = NOME_ESTACAO[estacao]; $('diaN').textContent = 'Dia ' + diaN();
     const ec = estadoClima() + (noite > 0.5 ? 'n' : 'd');
     if (ec !== climaTexto) { climaTexto = ec; $('icoClima').innerHTML = iconeClima(estadoClima()); }
   }

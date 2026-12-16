@@ -51,6 +51,14 @@
     </div>
     <div class="folha-corpo" id="cadCorpo"></div>
     <div class="folha-pe">
+      <label class="qual">Gráficos
+        <select id="cadQualidade">
+          <option value="auto">Automático</option>
+          <option value="baixa">Leve</option>
+          <option value="media">Médio</option>
+          <option value="alta">Bonito</option>
+        </select>
+      </label>
       <button class="bt" id="cadExportar">Exportar progresso</button>
       <button class="bt" id="cadImportar">Importar</button>
       <input type="file" id="cadArquivo" accept="application/json,.json" hidden>

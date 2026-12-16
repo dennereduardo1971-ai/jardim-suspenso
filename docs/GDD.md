@@ -129,8 +129,8 @@ src/
 ## 17. Roadmap (fases jogáveis)
 | Fase | Entrega |
 |---|---|
-| 0 | Migração Vite + TS + three.js atual, jogo idêntico, deploy CI, save versionado |
-| 1 | Visual pintado, água/cachoeiras, céu/nuvens, grama densa, qualidade adaptativa |
+| 0 ✅ | Migração Vite + TS + three.js atual, jogo idêntico, deploy CI, save versionado |
+| 1 ✅ | Visual pintado, água/cachoeiras, céu/nuvens, grama densa, qualidade adaptativa |
 | 2 | Estações reais, clima com efeito, morte→adubo, regador automático |
 | 3 | Genética e polinização, álbum com fatos reais, 30+ plantas |
 | 4 | Economia: pétalas, colheita, crafting, receitas, ferramentas |
@@ -143,3 +143,15 @@ src/
 | 11 | PWA, notificações, eventos sazonais, missões e conquistas |
 | 12 | Social (sync, visitas, trocas) e cosméticos |
 | 13+ | Biomas restantes e novas espécies |
+
+## 18. Registro das fases
+
+### Fase 1: visual pintado
+![Antes e depois](fase1-antes-depois.png)
+
+- **Pintura**: filtro de Kuwahara (pinceladas que preservam bordas), pigmento acumulado nas bordas e textura de papel de aquarela (`src/render/pintura.ts`).
+- **Céu**: nuvens pintadas no domo, que acompanham o clima, e **aurora** em cerca de 1 a cada 7 noites limpas, refletida no mar de nuvens (`?aurora` força a aurora para testes).
+- **Água**: lago com raso claro, fundo escuro e espuma animada na beira; fios de cachoeira caindo de 3 ilhotas.
+- **Grama**: até 10 mil folhas no PC e 6 mil no celular; a quantidade depende da qualidade.
+- **Qualidade** (`src/core/qualidade.ts`): níveis Leve, Médio e Bonito, ajuste automático por FPS (desce rápido, sobe devagar e sem oscilar) e escolha manual no Caderno.
+- **Orçamento de desempenho** no CI: draw calls e triângulos por nível (`scripts/fumaca.mjs`). `?fps` mostra um painel de desempenho.

@@ -5,6 +5,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from './render/BloomV1.js';
 import { carrega, grava, exportaTexto, importaTexto } from './core/save';
+import { shaderPintura } from './render/pintura';
+import { AutoAjuste, perfil, nivelInicial, leEscolha, gravaEscolha } from './core/qualidade';
 
 /* =========================================================
    Utilidades
@@ -242,7 +244,7 @@ else rtBase = new THREE.WebGLRenderTarget(4, 4, rtOpc);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1400);
 scene.fog = new THREE.Fog(0xffffff, 90, 420);
-const U = { tempo: { value: 0 }, escala: { value: 500 } };
+const U = { tempo: { value: 0 }, escala: { value: 500 }, aurora: { value: 0 } };
 
 const GLSL_RUIDO = `
   float hsh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -257,11 +259,11 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.6, 1.4);
 const passeFinal = new ShaderPass({
   uniforms: {
     tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTilt: { value: 0 }, uExpo: { value: 1 },
-    uVig: { value: 0.34 }, uSat: { value: 1.16 }, uTempo: U.tempo,
+    uVig: { value: 0.34 }, uSat: { value: 1.16 }, uTempo: U.tempo, uPapel: { value: 0.035 }, uPr: { value: 1 },
   },
   vertexShader: VERT_UV,
-  fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uTilt, uExpo, uVig, uSat, uTempo;
+  fragmentShader: GLSL_RUIDO + `
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uTilt, uExpo, uVig, uSat, uTempo, uPapel, uPr;
     varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
     vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(vec3(0.0031308), c)); }
@@ -284,12 +286,18 @@ const passeFinal = new ShaderPass({
       vec2 q = vUv - 0.5;
       c *= 1.0 - uVig * dot(q, q) * 1.5;
       c = srgb(clamp(c, 0.0, 1.0));
+      // Textura de papel de aquarela, fixa na tela
+      vec2 fp = gl_FragCoord.xy / uPr;
+      float papel = rdo(fp / 4.0) * 0.45 + rdo(fp / 18.0 - 5.0) * 0.55;
+      c *= 1.0 - uPapel * (papel - 0.5) * 2.0;
       c += (h12(gl_FragCoord.xy + fract(uTempo) * 61.0) - 0.5) / 255.0;
       gl_FragColor = vec4(c, 1.0);
     }`,
 });
 passeFinal.uniforms.uTempo = U.tempo;
+const passePintura = new ShaderPass(shaderPintura());
 composer.addPass(passeCena);
+composer.addPass(passePintura);
 composer.addPass(bloom);
 composer.addPass(passeFinal);
 
@@ -300,10 +308,12 @@ const ceuMat = new THREE.ShaderMaterial({
   uniforms: {
     uTopo: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uBaixo: { value: new THREE.Color() },
     uSolDir: { value: V(0, 1, 0) }, uSolCor: { value: new THREE.Color() }, uLuaDir: { value: V(0, -1, 0) }, uNoite: { value: 0 },
+    uTempo: U.tempo, uNuvens: { value: 0.3 }, uNuvAtiva: { value: 1 }, uAurora: U.aurora,
   },
   vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `
-    uniform vec3 uTopo, uHor, uBaixo, uSolDir, uSolCor, uLuaDir; uniform float uNoite; varying vec3 vDir;
+  fragmentShader: GLSL_RUIDO + `
+    uniform vec3 uTopo, uHor, uBaixo, uSolDir, uSolCor, uLuaDir; uniform float uNoite, uTempo, uNuvens, uNuvAtiva, uAurora; varying vec3 vDir;
+    float fbmC(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * rdo(p); p = p * 2.07 + vec2(1.7, 9.2); a *= 0.5; } return v; }
     void main(){
       vec3 d = normalize(vDir); float h = d.y;
       vec3 c = h > 0.0 ? mix(uHor, uTopo, pow(clamp(h, 0.0, 1.0), 0.45)) : mix(uHor, uBaixo, pow(clamp(-h, 0.0, 1.0), 0.35));
@@ -311,6 +321,27 @@ const ceuMat = new THREE.ShaderMaterial({
       c += uSolCor * (pow(s, 1400.0) * 36.0 + pow(s, 60.0) * 0.55 + pow(s, 5.0) * 0.16);
       float m = max(dot(d, uLuaDir), 0.0);
       c += vec3(0.78, 0.84, 1.0) * (smoothstep(0.99955, 0.99972, m) * 3.2 + pow(m, 40.0) * 0.1) * uNoite;
+      // Aurora: cortinas que ondulam devagar (só em algumas noites limpas)
+      if (uAurora > 0.01 && h > 0.0) {
+        float ang = atan(d.z, d.x);
+        float base = 0.04 + 0.05 * sin(ang * 3.0 + uTempo * 0.04) + 0.04 * rdo(vec2(ang * 2.0, uTempo * 0.03));
+        float cortina = smoothstep(base - 0.02, base + 0.03, h) * (1.0 - smoothstep(base + 0.06, base + 0.4, h));
+        float raios = 0.55 + 0.45 * rdo(vec2(ang * 38.0, uTempo * 0.12));
+        vec3 corA = mix(vec3(0.15, 1.0, 0.55), vec3(0.65, 0.3, 1.0), smoothstep(base, base + 0.3, h));
+        c += corA * cortina * raios * uAurora * 0.8;
+      }
+      // Nuvens pintadas no domo
+      if (uNuvAtiva > 0.5 && h > 0.0) {
+        vec2 q = d.xz / (h + 0.14) * 1.6 + vec2(uTempo * 0.006, uTempo * 0.002);
+        float n = fbmC(q) * 0.8 + fbmC(q * 2.3 + 4.0) * 0.28;
+        float limiar = 0.62 - uNuvens * 0.3;
+        float dens = smoothstep(limiar, limiar + 0.14, n) * smoothstep(0.0, 0.05, h);
+        float luzN = smoothstep(limiar, limiar + 0.35, n);
+        vec3 claro = mix(uHor, vec3(1.0), 0.55) + uSolCor * 0.08;
+        vec3 escuro = mix(uTopo, uHor, 0.6) * 0.82;
+        vec3 nuv = mix(claro, escuro, luzN * 0.55) * (1.0 - uNoite * 0.55);
+        c = mix(c, nuv, dens * 0.85);
+      }
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
 
@@ -345,10 +376,10 @@ const estrelas = (() => {
 })();
 
 const marMat = new THREE.ShaderMaterial({
-  uniforms: { uTempo: U.tempo, uLuz: { value: new THREE.Color() }, uSombra: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uCam: { value: V() } },
+  uniforms: { uTempo: U.tempo, uLuz: { value: new THREE.Color() }, uSombra: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uCam: { value: V() }, uAurora: U.aurora },
   vertexShader: 'varying vec3 vM; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vM = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
   fragmentShader: GLSL_RUIDO + `
-    uniform float uTempo; uniform vec3 uLuz, uSombra, uHor, uCam; varying vec3 vM;
+    uniform float uTempo, uAurora; uniform vec3 uLuz, uSombra, uHor, uCam; varying vec3 vM;
     float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * rdo(p); p = p * 2.03 + vec2(3.1, 1.7); a *= 0.5; } return v; }
     void main(){
       vec2 p = vM.xz * 0.018 + vec2(uTempo * 0.006, uTempo * 0.0025);
@@ -356,6 +387,12 @@ const marMat = new THREE.ShaderMaterial({
       float nuvem = smoothstep(0.34, 0.78, n);
       vec3 c = mix(uSombra, uLuz, nuvem);
       c = mix(c, uLuz * 1.08, smoothstep(0.7, 0.95, n) * 0.5);
+      // Reflexo da aurora no topo das nuvens
+      if (uAurora > 0.01) {
+        float fx = rdo(vM.xz * 0.006 + vec2(uTempo * 0.012, -uTempo * 0.005));
+        float faixa = smoothstep(0.35, 0.75, rdo(vec2(vM.x * 0.004 + uTempo * 0.008, vM.z * 0.012)));
+        c += mix(vec3(0.12, 0.9, 0.5), vec3(0.55, 0.28, 1.0), fx) * faixa * smoothstep(0.3, 0.85, n) * uAurora * 0.26;
+      }
       float d = length(vM.xz - uCam.xz);
       c = mix(c, uHor, smoothstep(90.0, 520.0, d));
       gl_FragColor = vec4(c, 1.0);
@@ -642,12 +679,27 @@ const rocha = (() => {
 const ondas = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0));
 let ondaIdx = 0;
 function onda(x, z, forca = 1) { ondas[ondaIdx].set(x, z, U.tempo.value, forca); ondaIdx = (ondaIdx + 1) % ondas.length; }
+const U_ESPUMA = { value: 1 }; // espuma some um pouco à noite (a lanterna perto do lago a deixava estourada)
 const aguaMat = new THREE.MeshStandardMaterial({ color: lin('#2b7a86'), roughness: 0.06, metalness: 0, transparent: true, opacity: 0.8, envMapIntensity: 1.3 });
 aguaMat.onBeforeCompile = sh => {
   sh.uniforms.uTempo = U.tempo;
   sh.uniforms.uRip = { value: ondas };
-  sh.vertexShader = 'varying vec3 vMundo;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = 'uniform float uTempo; uniform vec4 uRip[6]; varying vec3 vMundo;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `
+  sh.uniforms.uEspuma = U_ESPUMA;
+  sh.uniforms.uRaso = { value: lin('#62c6bf') }; sh.uniforms.uFundo = { value: lin('#174f66') };
+  sh.vertexShader = 'attribute float prof; varying float vProf; varying vec3 vMundo;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vMundo = (modelMatrix * vec4(transformed, 1.0)).xyz; vProf = prof;');
+  sh.fragmentShader = GLSL_RUIDO + 'uniform float uTempo; uniform vec4 uRip[6]; uniform vec3 uRaso, uFundo; uniform float uEspuma; varying vec3 vMundo; varying float vProf;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
+    #include <color_fragment>
+    {
+      // Raso claro, fundo escuro e espuma mexendo na beira
+      float k = smoothstep(0.0, 0.42, vProf);
+      diffuseColor.rgb = mix(uRaso, uFundo, k);
+      diffuseColor.a = mix(0.5, 0.88, k);
+      float n = rdo(vMundo.xz * 7.0 + vec2(uTempo * 0.25, -uTempo * 0.18)) * 0.6 + rdo(vMundo.xz * 15.0 - uTempo * 0.3) * 0.4;
+      float espuma = (1.0 - smoothstep(0.015, 0.075 + n * 0.05, vProf)) * smoothstep(0.3, 0.6, n + 0.25);
+      espuma *= uEspuma;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), espuma * 0.85);
+      diffuseColor.a = max(diffuseColor.a, espuma * 0.95);
+    }`).replace('#include <normal_fragment_maps>', `
     #include <normal_fragment_maps>
     {
       vec2 p = vMundo.xz; float t = uTempo;
@@ -665,8 +717,25 @@ aguaMat.onBeforeCompile = sh => {
       normal = normalize((viewMatrix * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
     }`);
 };
-const lago = new THREE.Mesh(new THREE.CircleGeometry(LAGO.r * 1.12, 64), aguaMat);
-lago.rotation.x = -Math.PI / 2; lago.position.set(LAGO.x, NIVEL, LAGO.z);
+// Disco do lago em anéis, com a profundidade de cada ponto (para cor e espuma)
+function geoLago() {
+  const NA = 22, NSL = 96, R = LAGO.r * 1.12, pos = [0, 0, 0], prof = [Math.max(0, NIVEL - hTerreno(LAGO.x, LAGO.z))], idx = [];
+  for (let i = 1; i <= NA; i++) for (let j = 0; j < NSL; j++) {
+    const th = j / NSL * TAU, rr = R * i / NA, x = Math.cos(th) * rr, z = Math.sin(th) * rr;
+    pos.push(x, 0, z); prof.push(Math.max(0, NIVEL - hTerreno(LAGO.x + x, LAGO.z + z)));
+  }
+  const id = (i, j) => i === 0 ? 0 : 1 + (i - 1) * NSL + (j % NSL);
+  for (let j = 0; j < NSL; j++) idx.push(0, id(1, j + 1), id(1, j));
+  for (let i = 1; i < NA; i++) for (let j = 0; j < NSL; j++) idx.push(id(i, j), id(i, j + 1), id(i + 1, j), id(i, j + 1), id(i + 1, j + 1), id(i + 1, j));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('prof', new THREE.Float32BufferAttribute(prof, 1));
+  g.setIndex(idx); g.computeVertexNormals();
+  if (g.attributes.normal.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+  return g;
+}
+const lago = new THREE.Mesh(geoLago(), aguaMat);
+lago.position.set(LAGO.x, NIVEL, LAGO.z);
 lago.receiveShadow = true; lago.userData.tipo = 'agua';
 scene.add(lago);
 
@@ -759,7 +828,7 @@ const grama = (() => {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
-  const N = MOVEL ? 2300 : 3600;
+  const N = MOVEL ? 6000 : 10000; // máximo; a qualidade escolhe quantas desenhar
   const m = new THREE.InstancedMesh(g, gramaMat, N);
   m.receiveShadow = true; m.frustumCulled = false;
   let n = 0, tent = 0;
@@ -776,7 +845,7 @@ const grama = (() => {
     C.setRGB(v * (1 + seco * 0.35), v, v * (1 - seco * 0.3)); m.setColorAt(n, C);
     n++;
   }
-  m.count = n;
+  m.count = n; m.userData.total = n;
   scene.add(m);
   return m;
 })();
@@ -832,6 +901,15 @@ const ilhotas = [];
     if (i === 1) { tronco(k, V(-s * 0.2, 0, 0), V(-s * 0.2, s * 0.9, 0), 0.05, 0.03, '#5d3e35'); k.add(GEO.icosa1, '#f3b0c6', M(-s * 0.2, s * 1.05, 0, 0, 0, 0, s * 0.5), true); }
     const m = new THREE.Mesh(k.build(), MAT.solido);
     m.position.set(x, y, z);
+    if (i !== 2 && i !== 4) {
+      // Fiozinho de água caindo da beira da ilhota
+      const a = r() * TAU, out = V(Math.cos(a), 0, Math.sin(a)), perp = V(-out.z, 0, out.x), pts = [], L = 4 + r() * 3;
+      for (let j = 0; j <= 24; j++) {
+        const t = j / 24;
+        pts.push({ p: out.clone().multiplyScalar(s * 0.9 + 0.22 * Math.sqrt(t)).setY(s * 0.07 - L * Math.pow(t, 1.45)), w: 0.05 + 0.13 * t });
+      }
+      const q = new THREE.Mesh(faixaGeo(pts, perp), matQueda); q.renderOrder = 3; m.add(q);
+    }
     ilhotas.push({ m, y, fase: r() * TAU });
     scene.add(m);
   });
@@ -2200,6 +2278,8 @@ const arcoMat = new THREE.ShaderMaterial({
 const arcoIris = new THREE.Mesh(new THREE.RingGeometry(54, 64, 96, 1, 0, Math.PI), arcoMat);
 arcoIris.renderOrder = -6; arcoIris.visible = false; scene.add(arcoIris);
 
+// Aurora é rara: aparece em ~1 de cada 7 noites (sorteado pela data, igual para a noite toda).
+const AURORA_HOJE = hash2(Math.floor((Date.now() / 3600000 - 12) / 24), 4242) < 0.15 || /[?&]aurora/.test(location.search) ? 1 : 0;
 function aplicaCeu() {
   const h = hora;
   let i = 0; while (i < CEU.length - 2 && CEU[i + 1].h <= h) i++;
@@ -2230,10 +2310,13 @@ function aplicaCeu() {
   passeFinal.uniforms.uSat.value = lerp(1.16, 0.82, noite) * (1 - chuva * 0.15);
   bloom.threshold = lerp(1.5, 0.5, noite);
   estrelas.material.opacity = noite * (1 - Math.max(nuvens * 0.7, chuva));
+  u.uNuvens.value = Math.max(nuvens, chuva);
+  U.aurora.value = AURORA_HOJE * noite * (1 - Math.max(nuvens, chuva, neblina));
   matNuvem.color.setScalar((1 - chuva * 0.45) * (1 - noite * 0.6));
   matNuvem.emissiveIntensity = 0.1 * (1 - noite) * (1 - chuva * 0.6);
   const luzAgua = lerp(1.05, 0.28, noite) * (1 - chuva * 0.3);
   matRiacho.uniforms.uLuz.value = matQueda.uniforms.uLuz.value = matQueda2.uniforms.uLuz.value = luzAgua;
+  U_ESPUMA.value = lerp(1, 0.3, noite);
   for (const m of matsBrilho) m.emissiveIntensity = 0.25 + noite * 3.2;
   for (const id in matsCristal) matsCristal[id].emissiveIntensity = 0.05 + noite * 1.1;
   MAT_LANT_ACESA.emissiveIntensity = 0.7 + noite * 4;
@@ -3069,7 +3152,6 @@ const resumoFora = (() => {
   return { cresceram, floresceram, novos };
 })();
 
-let pr0 = pr;
 function redimensiona() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setPixelRatio(pr);
@@ -3078,13 +3160,45 @@ function redimensiona() {
   composer.setSize(w, h);
   camera.aspect = w / h; camera.fov = w < h ? 40 : 34; camera.updateProjectionMatrix();
   passeFinal.uniforms.uRes.value.set(w * pr, h * pr);
+  passeFinal.uniforms.uPr.value = pr;
+  passePintura.uniforms.uRes.value.set(w * pr, h * pr);
+  passePintura.uniforms.uPasso.value = Math.max(1, pr * 0.75);
   passeFinal.uniforms.uTilt.value = (w < h ? 3.2 : 4.2) * pr;
   U.escala.value = h * pr / (2 * Math.tan(camera.fov * Math.PI / 360));
   cam.base = distanciaBase();
   if (!cam.ajustado) { cam.zoom = w < h ? 1.0 : 0.8; cam.ajustado = true; }
 }
+/* ---------- Qualidade gráfica ---------- */
+let escolhaQ = leEscolha(), sombraCada = 1;
+const autoQ = new AutoAjuste(nivelInicial(MOVEL));
+let nivelQ = escolhaQ === 'auto' ? autoQ.nivel : escolhaQ;
+function aplicaQualidade(n) {
+  nivelQ = n;
+  const P = perfil(n, window.devicePixelRatio || 1);
+  pr = P.pixelRatio;
+  bloom.enabled = P.bloom;
+  passePintura.enabled = P.pintura > 0; passePintura.uniforms.uRaio.value = P.pintura;
+  ceuMat.uniforms.uNuvAtiva.value = P.nuvensCeu ? 1 : 0;
+  grama.count = Math.round(grama.userData.total * P.grama);
+  if (sol.shadow.mapSize.x !== P.sombra) {
+    sol.shadow.mapSize.set(P.sombra, P.sombra);
+    if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; }
+  }
+  sombraCada = P.sombraCada; renderer.shadowMap.autoUpdate = sombraCada === 1;
+  redimensiona();
+}
+$('cadQualidade').value = escolhaQ;
+$('cadQualidade').addEventListener('change', e => {
+  escolhaQ = e.target.value; gravaEscolha(escolhaQ);
+  aplicaQualidade(escolhaQ === 'auto' ? autoQ.nivel : escolhaQ);
+});
+// ?fps mostra um painel com desempenho; __jardim serve aos testes automáticos.
+const painelFps = /[?&]fps/.test(location.search) ? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'painelFps' })) : null;
+window.__jardim = { cam, info: () => ({ calls: renderer.info.render.calls, triangulos: renderer.info.render.triangles, nivel: nivelQ }), qualidade: aplicaQualidade };
+renderer.info.autoReset = false;
+
 window.addEventListener('resize', redimensiona);
-redimensiona();
+aplicaQualidade(nivelQ);
 aplicaCeu();
 atualizaEnv();
 
@@ -3134,7 +3248,7 @@ $('entrar').addEventListener('click', () => {
    ========================================================= */
 const relogio = new THREE.Clock();
 let envHora = hora, envChuva = chuva, envNeb = neblina, ultTexto = -1, climaTexto = '', salvoEm = 0;
-let fpsT = 0, fpsN = 0, fpsFase = 0, sombraCada = 1, quadroN = 0;
+let fpsT = 0, fpsN = 0, quadroN = 0;
 const _f = V();
 function quadro() {
   requestAnimationFrame(quadro);
@@ -3236,19 +3350,14 @@ function quadro() {
   }
 
   if (sombraCada > 1) renderer.shadowMap.needsUpdate = quadroN % sombraCada === 0;
+  renderer.info.reset();
   composer.render(dt);
 
-  if (comecou && fpsFase < 3) {
+  // Qualidade automática (ignora o quadro que volta de uma aba escondida)
+  if (comecou && escolhaQ === 'auto' && bruto < 0.25) { const nv = autoQ.amostra(bruto); if (nv) aplicaQualidade(nv); }
+  if (painelFps) {
     fpsT += bruto; fpsN++;
-    if (fpsT > 4) {
-      const fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
-      if (fps < 42) {
-        fpsFase++;
-        if (fpsFase === 1) { pr = Math.max(1, pr0 * 0.72); redimensiona(); }
-        else if (fpsFase === 2) { bloom.enabled = false; pr = Math.max(1, pr * 0.85); redimensiona(); }
-        else { renderer.shadowMap.autoUpdate = false; sombraCada = 3; }
-      } else if (fpsN === 0 && fps > 55) fpsFase = 3;
-    }
+    if (fpsT > 0.5) { const ri = renderer.info.render; painelFps.textContent = `${Math.round(fpsN / fpsT)} fps · ${nivelQ} · ${ri.calls} draws · ${Math.round(ri.triangles / 1000)}k tri`; fpsT = 0; fpsN = 0; }
   }
   if (comecou && t - salvoEm > 15) { salvoEm = t; salvar(); }
 }

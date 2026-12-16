@@ -31,3 +31,7 @@ Cada push na `main` roda os testes e publica `dist/` no GitHub Pages (`.github/w
 - `src/jogo.js`: código herdado da v1, sendo dividido aos poucos em módulos TypeScript.
 - `src/core/save.ts`: save versionado com migrações, exportar e importar.
 - `src/render/BloomV1.js`: bloom do three r128, mantido para preservar o visual.
+- `src/render/pintura.ts`: passe de pinceladas (visual pintado).
+- `src/core/qualidade.ts`: níveis de qualidade e ajuste automático por FPS.
+
+Abra com `?fps` para ver o painel de desempenho, ou `?aurora` para forçar a aurora.

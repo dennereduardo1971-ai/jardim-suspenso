@@ -36,6 +36,17 @@ const variacao = await page.evaluate(() => new Promise(ok => requestAnimationFra
   for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; min = Math.min(min, l); max = Math.max(max, l); }
   ok(max - min);
 })));
+// Orçamento de desempenho: draw calls e triângulos por quadro em cada nível de qualidade.
+// Se algo novo estourar, otimize (instancing, juntar geometrias) ou ajuste o orçamento de propósito.
+const ORCAMENTO = { baixa: { calls: 120, triangulos: 220_000 }, media: { calls: 150, triangulos: 260_000 }, alta: { calls: 160, triangulos: 320_000 } };
+for (const [nivel, lim] of Object.entries(ORCAMENTO)) {
+  await page.evaluate(n => window.__jardim.qualidade(n), nivel);
+  await page.waitForTimeout(800);
+  const info = await page.evaluate(() => window.__jardim.info());
+  console.log(`${nivel}: ${info.calls} draws, ${Math.round(info.triangulos / 1000)}k triângulos`);
+  if (info.calls > lim.calls) erros.push(`${nivel}: ${info.calls} draw calls (limite ${lim.calls})`);
+  if (info.triangulos > lim.triangulos) erros.push(`${nivel}: ${info.triangulos} triângulos (limite ${lim.triangulos})`);
+}
 await browser.close(); srv.close();
 
 if (variacao < 20) erros.push(`cena parece vazia (variação ${variacao})`);

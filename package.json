@@ -8,13 +8,14 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "fumaca": "node scripts/fumaca.mjs"
   },
   "dependencies": {
-    "three": "^0.128.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
-    "@types/three": "^0.128.0",
+    "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

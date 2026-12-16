@@ -1,0 +1,69 @@
+// Save versionado: cada mudança de formato ganha uma migração, assim nenhum jardim se perde.
+
+export const CHAVE = 'jardim-suspenso.v1';
+export const VERSAO_ATUAL = 1;
+
+export interface PlantaSalva { e: string; x: number; z: number; g: number; a: number; s: number; f: boolean; [k: string]: unknown }
+export interface DecorSalva { t: string; x: number; z: number; r: number; [k: string]: unknown }
+
+export interface Dados {
+  v: number;
+  criado: number;
+  visto: number;
+  plantas: PlantaSalva[];
+  decor: DecorSalva[];
+  geodos: { x: number; z: number }[];
+  [k: string]: unknown;
+}
+
+type Migracao = (d: Record<string, unknown>) => Record<string, unknown>;
+
+// MIGRACOES[n] leva um save da versão n para n + 1.
+export const MIGRACOES: Record<number, Migracao> = {};
+
+export function valido(d: unknown): d is Dados {
+  if (!d || typeof d !== 'object') return false;
+  const o = d as Record<string, unknown>;
+  return typeof o.v === 'number' && Array.isArray(o.plantas);
+}
+
+/** Aplica as migrações até a versão atual. Devolve null se o save for de uma versão futura ou estiver quebrado. */
+export function migra(bruto: unknown, migracoes = MIGRACOES, alvo = VERSAO_ATUAL): Dados | null {
+  if (!valido(bruto)) return null;
+  let d: Record<string, unknown> = { ...bruto };
+  while ((d.v as number) < alvo) {
+    const m = migracoes[d.v as number];
+    if (!m) return null;
+    d = { ...m(d), v: (d.v as number) + 1 };
+  }
+  return d.v === alvo && valido(d) ? d : null;
+}
+
+export function carrega(novo: () => Dados, store: Pick<Storage, 'getItem' | 'setItem'> = localStorage): Dados {
+  let bruto: unknown = null;
+  let texto: string | null = null;
+  try { texto = store.getItem(CHAVE); bruto = texto ? JSON.parse(texto) : null; } catch { bruto = null; }
+  const d = migra(bruto);
+  if (d) {
+    // Guarda uma cópia do formato antigo antes de gravar por cima.
+    if (texto && (bruto as Dados).v !== d.v) { try { store.setItem(`${CHAVE}.backup-v${(bruto as Dados).v}`, texto); } catch { /* sem espaço */ } }
+    return d;
+  }
+  return novo();
+}
+
+export function grava(d: Dados, store: Pick<Storage, 'setItem'> = localStorage): void {
+  try { store.setItem(CHAVE, JSON.stringify(d)); } catch { /* armazenamento cheio ou bloqueado */ }
+}
+
+export function exportaTexto(d: Dados): string {
+  return JSON.stringify({ app: 'jardim-suspenso', exportado: new Date().toISOString(), dados: d });
+}
+
+/** Lê um arquivo exportado (ou um save cru) e devolve os dados já migrados. */
+export function importaTexto(texto: string): Dados | null {
+  let o: unknown;
+  try { o = JSON.parse(texto); } catch { return null; }
+  if (o && typeof o === 'object' && 'dados' in o) o = (o as { dados: unknown }).dados;
+  return migra(o);
+}

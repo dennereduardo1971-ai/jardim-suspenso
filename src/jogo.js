@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { UnrealBloomPass } from './render/BloomV1.js';
+import { carrega, grava, exportaTexto, importaTexto } from './core/save';
 
 /* =========================================================
    Utilidades
@@ -178,7 +179,6 @@ const CRISTAIS = [
 const CRI = Object.fromEntries(CRISTAIS.map(c => [c.id, c]));
 
 /* ---------- Estado salvo ---------- */
-const CHAVE = 'jardim-suspenso.v1';
 function novoJardim() {
   const agora = Date.now();
   return {
@@ -206,31 +206,37 @@ function novoJardim() {
   };
 }
 let dados;
-try { const s = localStorage.getItem(CHAVE); dados = s ? JSON.parse(s) : null; } catch (e) { dados = null; }
-if (!dados || dados.v !== 1 || !Array.isArray(dados.plantas)) dados = novoJardim();
+dados = carrega(novoJardim);
+let importando = false; // ao importar, nada pode gravar por cima antes do reload
 function salvar() {
+  if (importando) return;
   dados.plantas = plantas.map(p => p.d);
   dados.decor = decors.map(d => d.d);
   dados.geodos = geodos.map(g => ({ x: g.x, z: g.z }));
   dados.visto = Date.now();
-  try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch (e) {}
+  grava(dados);
 }
 
 /* =========================================================
    Renderização e pós-processamento
    ========================================================= */
 const cvs = $('cena');
+// Mantém o visual da v1 (three r128): cores sem gestão automática (o passe final converte para sRGB)
+// e luzes multiplicadas por PI, que era o fator implícito do modo de luz antigo.
+THREE.ColorManagement.enabled = false;
+const LUZ_PI = Math.PI;
 const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance', stencil: false });
 const MOVEL = window.matchMedia('(pointer: coarse)').matches;
 let pr = Math.min(window.devicePixelRatio || 1, 2);
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(pr);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const GL2 = renderer.capabilities.isWebGL2;
+const GL2 = true; // three.js atual só usa WebGL2
 const FLOAT = GL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
 const rtOpc = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: FLOAT ? THREE.HalfFloatType : THREE.UnsignedByteType };
 let rtBase;
-if (GL2 && !MOVEL && THREE.WebGLMultisampleRenderTarget) { rtBase = new THREE.WebGLMultisampleRenderTarget(4, 4, rtOpc); rtBase.samples = 4; }
+if (!MOVEL) rtBase = new THREE.WebGLRenderTarget(4, 4, { ...rtOpc, samples: 4 });
 else rtBase = new THREE.WebGLRenderTarget(4, 4, rtOpc);
 
 const scene = new THREE.Scene();
@@ -306,7 +312,7 @@ const ceuMat = new THREE.ShaderMaterial({
       float m = max(dot(d, uLuaDir), 0.0);
       c += vec3(0.78, 0.84, 1.0) * (smoothstep(0.99955, 0.99972, m) * 3.2 + pow(m, 40.0) * 0.1) * uNoite;
       gl_FragColor = vec4(c, 1.0);
-      #include <encodings_fragment>
+      #include <colorspace_fragment>
 
     }`,
   side: THREE.BackSide, depthWrite: false, fog: false,
@@ -374,7 +380,8 @@ sol.shadow.normalBias = 0.035;
 scene.add(sol, sol.target);
 // Poucas luzes de verdade (cada uma pesa em todos os pixels); vão para as lanternas mais perto da câmera.
 // Toda lanterna acesa também ganha uma poça de luz no chão, que é leve e não tem limite.
-const luzesLanterna = Array.from({ length: MOVEL ? 3 : 4 }, () => { const l = new THREE.PointLight(0xffb45a, 0, 5, 2); scene.add(l); return l; });
+// decay 0 + alcance menor imita a queda linear das luzes antigas (r128)
+const luzesLanterna = Array.from({ length: MOVEL ? 3 : 4 }, () => { const l = new THREE.PointLight(0xffb45a, 0, 4.2, 0); scene.add(l); return l; });
 
 /* =========================================================
    Kit de modelagem (junta várias peças numa geometria só)
@@ -733,7 +740,7 @@ gramaMat.onBeforeCompile = sh => {
       transformed.x += w * uVento * hb * hb * 0.09;
       transformed.z += w * uVento * hb * hb * 0.05;
     }`);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
 };
 const grama = (() => {
   const pos = [], nor = [], col = [], idx = [];
@@ -1189,7 +1196,7 @@ function texturaPedra(c) {
     for (let i = 0; i < 50; i++) { g.fillStyle = r() < 0.5 ? 'rgba(40,110,70,0.35)' : 'rgba(150,215,170,0.3)'; g.beginPath(); g.arc(r() * 256, r() * 128, 8 + r() * 22, 0, TAU); g.fill(); }
   }
   const t = new THREE.CanvasTexture(cv);
-  t.encoding = THREE.sRGBEncoding; t.wrapS = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
   return t;
 }
 const matsCristal = {};
@@ -2210,9 +2217,9 @@ function aplicaCeu() {
   u.uLuaDir.value.copy(dirLua); u.uNoite.value = noite * (1 - Math.max(chuva * 0.8, nuvens * 0.4));
   const kSol = suave((dirSol.y + 0.02) / 0.18), kLua = suave((dirLua.y - 0.02) / 0.2) * noite;
   const sombraNuvem = 1 - Math.max(chuva * 0.8, nuvens * 0.45, neblina * 0.3);
-  if (kSol * num('solI') >= kLua * 0.6) { sol.position.copy(dirSol).multiplyScalar(40); mix('sol', sol.color); sol.intensity = num('solI') * kSol * sombraNuvem; }
-  else { sol.position.copy(dirLua).multiplyScalar(40); sol.color.copy(lin('#8aa3e0')); sol.intensity = 0.42 * kLua * (1 - chuva * 0.7); }
-  mix('hemiC', hemi.color); mix('hemiG', hemi.groundColor); hemi.intensity = num('hemiI') * (1 + chuva * 0.3);
+  if (kSol * num('solI') >= kLua * 0.6) { sol.position.copy(dirSol).multiplyScalar(40); mix('sol', sol.color); sol.intensity = LUZ_PI * num('solI') * kSol * sombraNuvem; }
+  else { sol.position.copy(dirLua).multiplyScalar(40); sol.color.copy(lin('#8aa3e0')); sol.intensity = LUZ_PI * 0.42 * kLua * (1 - chuva * 0.7); }
+  mix('hemiC', hemi.color); mix('hemiG', hemi.groundColor); hemi.intensity = LUZ_PI * num('hemiI') * (1 + chuva * 0.3);
   scene.fog.color.copy(u.uHor.value);
   scene.fog.near = lerp(90, 20, neblina); scene.fog.far = lerp(420, 105, neblina);
   mix('marL', marMat.uniforms.uLuz.value); acinzenta(marMat.uniforms.uLuz.value, cinza, escuro);
@@ -3081,6 +3088,24 @@ redimensiona();
 aplicaCeu();
 atualizaEnv();
 
+/* ---------- Exportar / importar progresso ---------- */
+$('cadExportar').addEventListener('click', () => {
+  salvar();
+  const url = URL.createObjectURL(new Blob([exportaTexto(dados)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'jardim-suspenso-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+$('cadImportar').addEventListener('click', () => $('cadArquivo').click());
+$('cadArquivo').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const novo = importaTexto(await f.text());
+  if (!novo) { aviso('Arquivo inválido', 'Não parece um jardim salvo', iconeEspecie('dente')); return; }
+  if (!confirm('Trocar o jardim atual pelo do arquivo?')) return;
+  importando = true; grava(novo); location.reload();
+});
+
 $('entrar').addEventListener('click', () => {
   Som.init();
   if (Som.ctx && Som.ctx.state === 'suspended') Som.ctx.resume();
@@ -3160,7 +3185,7 @@ function quadro() {
     if (li >= luzesLanterna.length) break;
     const L = luzesLanterna[li++];
     o.G.localToWorld(L.position.copy(o.m.luzPos));
-    L.intensity = noite * 1.8 * (0.92 + 0.08 * Math.sin(t * 13 + o.fase) * Math.sin(t * 7.3));
+    L.intensity = LUZ_PI * noite * 1.8 * (0.92 + 0.08 * Math.sin(t * 13 + o.fase) * Math.sin(t * 7.3));
   }
   for (; li < luzesLanterna.length; li++) luzesLanterna[li].intensity = 0;
 
